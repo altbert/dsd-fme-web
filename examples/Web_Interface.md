@@ -86,6 +86,8 @@ tune the dongle there.
 spectrum. Or tune on the Decode card's frequency readout: click a digit, then
 type it or step it with the up and down arrow keys, and the digits after it go
 to 0; left and right pick another digit, `.` the first one after the point.
+A step past 9 or 0 carries into the digit before it, as on an odometer: up
+from 9 gives 0 and adds one there, down from 0 gives 9 and takes one away.
 Typing moves on to the next digit, so a whole frequency can be typed from the
 left. It tunes once you stop (0.4 s after an arrow, 1.5 s after a typed digit);
 Enter tunes at once, Escape undoes the change. **‹ ›** (after ★) tune to the

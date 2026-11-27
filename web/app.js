@@ -412,9 +412,10 @@ function hex(n){ return (n>>>0).toString(16).toUpperCase(); }
 
 //---------------------------------------------------------------- frequency readout: tuning digit by digit
 // Click a digit of the readout, then type it or step it with the up and down arrows: the digits after it
-// go to 0. Left and right pick another digit, '.' the first one after the point. A change tunes once the
-// keys rest (Enter at once, Escape undoes it). Each digit is a span, p its power of ten in Hz; in front of
-// a frequency under 1000 MHz the blank is a space, a digit wide in the segment face
+// go to 0, and a step past 9 or 0 carries into the digit before it. Left and right pick another digit, '.'
+// the first one after the point. A change tunes once the keys rest (Enter at once, Escape undoes it). Each
+// digit is a span, p its power of ten in Hz; in front of a frequency under 1000 MHz the blank is a space, a
+// digit wide in the segment face
 const DF = { tuned: 0, can: false, sel: 6, pending: 0, sent: 0, sentT: 0, timer: 0 };
 // the frequency the readout shows: a change not tuned yet, one just sent (until the status has it), the tuned one
 function dfShown(){
@@ -445,10 +446,11 @@ function dfStatus(inp){
   }
   dfRender();
 }
-// set digit p to d and the digits after it to 0; tunes after wait ms without another change
+// set digit p to d and the digits after it to 0 (d 10 or -1 carries into or borrows from the digits before
+// it); tunes after wait ms without another change. The readout has four digits before the point
 function dfSet(p, d, wait){
   const base=dfShown(), unit=10**p, f=(Math.floor(base/(unit*10))*10 + d)*unit;
-  if (!(f > 0)) return false;
+  if (!(f > 0 && f < 1e10)) return false;
   if (f !== base){ DF.pending=f; clearTimeout(DF.timer); DF.timer=setTimeout(dfApply, wait); }
   return true;
 }
@@ -465,9 +467,9 @@ $('d-freq').addEventListener('keydown', e=>{
   if (!DF.can) return;
   const k=e.key;
   if (k==='ArrowLeft' || k==='ArrowRight') DF.sel=Math.max(0, Math.min(9, DF.sel+(k==='ArrowLeft' ? 1 : -1)));
-  else if (k==='ArrowUp' || k==='ArrowDown'){
-    const cur=Math.floor(dfShown()/10**DF.sel)%10, d=Math.max(0, Math.min(9, cur+(k==='ArrowUp' ? 1 : -1)));
-    if (d !== cur) dfSet(DF.sel, d, 400);
+  else if (k==='ArrowUp' || k==='ArrowDown'){ // up from 9 gives 10, down from 0 gives -1: dfSet carries them
+    const cur=Math.floor(dfShown()/10**DF.sel)%10;
+    dfSet(DF.sel, cur+(k==='ArrowUp' ? 1 : -1), 400);
   }
   else if (/^[0-9]$/.test(k)){ if (dfSet(DF.sel, +k, 1500) && DF.sel > 0) DF.sel--; } // typing goes on to the next digit
   else if (k==='.' || k===',') DF.sel=5;
