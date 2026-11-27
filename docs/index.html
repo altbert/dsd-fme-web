@@ -166,7 +166,7 @@ html.viewer-open{overflow:hidden}
 
 <ul class="protocols" aria-label="Supported protocols">
   <li>DMR</li><li>P25 Phase 1</li><li>P25 Phase 2</li><li>NXDN</li><li>dPMR</li><li>YSF</li>
-  <li>D-STAR</li><li>M17</li><li>EDACS</li><li>ProVoice</li><li>X2-TDMA</li><li>Analog FM</li>
+  <li>D-STAR</li><li>M17</li><li>EDACS</li><li>ProVoice</li><li>X2-TDMA</li><li>Analog FM</li><li>Broadcast FM</li>
 </ul>
 
 <pre><span class="c"># then open http://localhost:8080/</span>
@@ -183,6 +183,7 @@ dsd-fme -i rtl --web 8080</pre>
     <ul>
       <li><b>A web server inside dsd-fme</b>: the page is built into the binary, with an optional password. Nothing else to install.</li>
       <li><b>Spectrum and waterfall</b> from the RTL-SDR: click to tune, step or seek to the next signal down or up, auto-tune, auto-decode, and a band scan that saves what it finds as bookmarks.</li>
+      <li><b>Broadcast FM in stereo</b>: FM radio stations in the browser, from the RTL-SDR's IQ, with their RDS: station name, radio text, programme type, clock and other frequencies.</li>
       <li><b>Activity log</b>: calls, LRRP positions, ARS registrations, text messages, P25 packet data, and analog FM with its CTCSS tone, DCS code and DTMF ANI.</li>
       <li><b>Radios and map</b>: every radio heard, positions on an OpenStreetMap map.</li>
       <li><b>Trunking</b>: follows calls from a P25 control channel, with skip, hold and block per talkgroup.</li>
@@ -266,7 +267,7 @@ dsd-fme -fs -i rtl:0:450M:0:-2:12 -T -C chan.csv -G group.csv \
     <tr><th>Input</th><th>What the page can do</th></tr>
     <tr><td><code>-i rtl</code></td><td>Everything: an RTL-SDR dongle on this computer.</td></tr>
     <tr><td><code>-i rtltcp:host:port</code></td><td>An RTL-SDR on another machine running <code>rtl_tcp</code>. Not tested yet, and the sample rate, bandwidth and RTL AGC settings don't work over it.</td></tr>
-    <tr><td><code>-i tcp -U 4532</code></td><td>Any radio SDR++ supports (HackRF, Airspy, SDRplay, LimeSDR, Pluto…). In SDR++, send the audio to the Network sink (TCP, port 7355) and turn on the Rigctl Server (port 4532). Decoding and tuning work; there is no spectrum, waterfall or band scan.</td></tr>
+    <tr><td><code>-i tcp -U 4532</code></td><td>Any radio SDR++ supports (HackRF, Airspy, SDRplay, LimeSDR, Pluto…). In SDR++, send the audio to the Network sink (TCP, port 7355) and turn on the Rigctl Server (port 4532). Decoding and tuning work; there is no spectrum, waterfall, band scan or broadcast FM.</td></tr>
     <tr><td><code>-i tcp</code> / <code>-i pulse</code></td><td>Audio from any radio or SDR program. Decoding works; you tune in the other program.</td></tr>
   </table></div>
 </section>
@@ -284,7 +285,7 @@ dsd-fme -fs -i rtl:0:450M:0:-2:12 -T -C chan.csv -G group.csv \
     </div>
     <div class="panel">
       <h3>Spectrum and waterfall</h3>
-      <p>Live view from the RTL-SDR. The shaded band is the channel the demodulator hears. Click anywhere to tune there.</p>
+      <p>Live view from the RTL-SDR. The shaded band is the channel the demodulator hears (200 kHz with Broadcast FM). Click anywhere to tune there.</p>
       <ul>
         <li>Type a frequency (<code>851.0125M</code>, <code>154987500</code>) and press <span class="k">Tune</span>. <span class="k">★</span> bookmarks it.</li>
         <li><span class="k">‹</span> <span class="k">›</span> tune to the next signal down or up in the spectrum. The line under them gives its frequency, level and width, or says there is none in view.</li>
@@ -300,7 +301,7 @@ dsd-fme -fs -i rtl:0:450M:0:-2:12 -T -C chan.csv -G group.csv \
       <p>The 7-segment readout shows the tuned frequency and bookmark name, the system, frame type and modulation. The meters show the demodulated signal level while in sync, and the RF level against the squelch.</p>
       <p>To tune from the readout, click a digit of the frequency, then type it or step it with <span class="k">↑</span> <span class="k">↓</span>: the digits after it go to 0, and a step past 9 or 0 carries into the digit before it. <span class="k">←</span> <span class="k">→</span> pick another digit. It tunes once you stop; <span class="k">Enter</span> tunes at once, <span class="k">Esc</span> undoes.</p>
       <p>One box per slot shows the call: talkgroup and source, group or private, how long it has lasted, talker alias (DMR, NXDN, P25), GPS position, encryption and the last data received.</p>
-      <p>The system box shows the site once a repeater or control channel identifies itself: P25 WACN/SYS/NAC/RFSS/site, DMR color code and system, NXDN RAN. On analog FM, the <b>Tone</b> row shows the CTCSS tone, DCS code and DTMF ANI.</p>
+      <p>The system box shows the site once a repeater or control channel identifies itself: P25 WACN/SYS/NAC/RFSS/site, DMR color code and system, NXDN RAN. On analog FM, the <b>Tone</b> row shows the CTCSS tone, DCS code and DTMF ANI. On broadcast FM it shows the station's RDS (name, radio text, programme type, traffic flags, clock, PI code, other frequencies) and the stereo pilot's level.</p>
       <p>For P25 it also lists the packet data channel the control channel announces, and whether radios use it with or without a grant. Tuned straight to a P25 voice or data channel, the box takes the site from the channel's link control.</p>
     </div>
     <div class="panel">
@@ -354,8 +355,9 @@ dsd-fme -fs -i rtl:0:450M:0:-2:12 -T -C chan.csv -G group.csv \
 <section id="settings">
   <h2>Settings tabs</h2>
   <h3>Decoder</h3>
-  <p>The decoder: AUTO (P25, DMR, YSF, D-STAR, X2-TDMA), TDMA trunk, P25 Phase 1 or 2, DMR, NXDN48 / IDAS, NXDN96, dPMR, YSF, D-STAR, M17, ProVoice, EDACS or Analog FM, and the modulation (C4FM, QPSK, GFSK).</p>
+  <p>The decoder: AUTO (P25, DMR, YSF, D-STAR, X2-TDMA), TDMA trunk, P25 Phase 1 or 2, DMR, NXDN48 / IDAS, NXDN96, dPMR, YSF, D-STAR, M17, ProVoice, EDACS, Analog FM or Broadcast FM, and the modulation (C4FM, QPSK, GFSK).</p>
   <ul>
+    <li><b>Broadcast FM (WFM)</b> plays FM radio stations in the browser from the RTL-SDR's IQ (<code>-i rtl</code> or <code>-i rtltcp</code>), 200 kHz around the tuned frequency, in stereo while the station sends its 19 kHz pilot (the top bar's lamp says <i>Stereo</i>). <span class="k">Stereo</span> off always plays mono; the de-emphasis is 50 µs in most of the world and 75 µs in the Americas and South Korea. Both are saved on the host. There is no squelch, and auto-tune pauses meanwhile.</li>
     <li><span class="k">Invert</span> for inverted signals; <span class="k">Slot 1</span> <span class="k">Slot 2</span> turn each TDMA slot's audio on or off.</li>
     <li><b>Digital gain</b> (0 = automatic) and <b>Analog gain</b>; audio filters <span class="k">HPF-D</span> (high-pass on digital voice), <span class="k">HPF</span> <span class="k">LPF</span> <span class="k">PBF</span>.</li>
     <li><span class="k">Payload</span> prints frame payloads in dsd-fme's console; <span class="k">Monitor</span> plays analog audio whenever there is no digital sync, in any decoder; <span class="k">Per-call WAV</span> records each call; <span class="k">Clear events</span> empties the event history.</li>

@@ -152,6 +152,56 @@ void spectrum_get_config (int * fft_size, int * fps, int * averaging);
 int  spectrum_copy_latest (spectrum_frame * out, int max_bins); //returns 1 if a frame was copied
 double spectrum_dc_power (int k); //power the IQ conversion's DC tone puts k bins from the tuned frequency
 double spectrum_now (void);
+int  spectrum_read_iq (uint64_t * pos, uint64_t * mark, int16_t * out, int max, uint32_t * rate, int * restart); //IQ for another reader
+
+//----------------------------------------------------------------------------
+// Broadcast FM (dsd_web_wfm.c): demodulates the spectrum's IQ on a thread of its own
+//----------------------------------------------------------------------------
+
+typedef struct
+{
+  int running;         //the demodulator runs (the decoder is set to "wfm")
+  int stereo;          //the 19 kHz pilot is locked and stereo is on: L and R are decoded
+  int pilot;           //the pilot is locked (with Stereo off too)
+  int want_stereo;     //Stereo setting
+  int deemph;          //de-emphasis in microseconds, 0 = off
+  int rate_in;         //IQ rate it reads (Hz), 0 none yet
+  int rate_if;         //rate it demodulates at
+  int level;           //peak audio level, % of full scale (decays over 0.3 s)
+  double pilot_pct;    //the pilot's share of the full deviation, % (while it is locked)
+} web_wfm_info;
+
+void wfm_start (void);                   //decoder thread
+void wfm_stop (void);
+int  wfm_running (void);
+void wfm_configure (int stereo, int deemph_us); //any thread; the running demodulator takes it at once
+void wfm_get (web_wfm_info * out);
+void wfm_system_json (jb * b);           //the "fm" part of the system picture, nothing when it isn't running
+
+//RDS (dsd_web_rds.c): decoded from broadcast FM's multiplex on its thread
+typedef struct rds_dec rds_dec;
+typedef struct
+{
+  int sync;            //in step with the station's RDS blocks
+  int good;            //% of the last 50 blocks that checked out (with 1 or 2 bit bursts corrected)
+  unsigned long groups;//groups decoded since the retune
+  int pi;              //programme identification, -1 none yet
+  int pty, tp, ta, ms; //programme type, traffic programme, traffic announcement, 1 music 0 speech; -1 not heard
+  int ecc;             //extended country code, -1 none
+  char ps[40];         //station name, UTF-8, "" until all 8 characters came
+  char rt[260];        //radio text, "" until a whole one came
+  char ptyn[40];       //programme type name
+  char ct[48];         //clock time the station sent, local, "" none
+  int naf;
+  long af[25];         //alternative frequencies (Hz), ascending
+} web_rds_info;
+
+rds_dec * rds_new (double fs, int max_n); //multiplex at fs (Hz), handed over max_n samples at a time at most
+void rds_free (rds_dec * r);
+void rds_reset (rds_dec * r);            //a retune: start over and forget the station
+void rds_mpx (rds_dec * r, const float * m, int n);
+void rds_get (web_rds_info * out);       //any thread
+void rds_clear (void);                   //broadcast FM stopped
 
 //----------------------------------------------------------------------------
 // Bookmarks (dsd_web_bookmarks.c), decoder thread only

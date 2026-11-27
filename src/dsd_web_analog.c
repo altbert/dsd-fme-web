@@ -411,6 +411,15 @@ void web_analog_retuned (dsd_opts * opts)
 void web_analog_tap (dsd_opts * opts, dsd_state * state, const short * in, int n)
 {
   if (!AN.ready) an_init ();
+  //broadcast FM: what the narrowband demodulator makes of a station is no transmission (music's bass
+  //would pass for a CTCSS tone); what was heard before ends, and the sync detector forgets it too
+  static int wfm;
+  if (wfm_running ())
+  {
+    if (!wfm) { an_restart (0); web_detect_reset (); wfm = 1; }
+    return;
+  }
+  wfm = 0;
   if (opts->rtlsdr_center_freq != AN.freq) web_analog_retuned (opts); //by the scanner or trunking
   double now = mono_now ();
   //every protocol's sync, also between the frames of a sync the decoder holds

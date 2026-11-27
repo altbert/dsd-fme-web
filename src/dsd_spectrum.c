@@ -210,6 +210,40 @@ void spectrum_push_iq (const int16_t * iq, int n, uint32_t center, uint32_t rate
   pthread_mutex_unlock (&S.ring_mtx);
 }
 
+//--- Another reader of the IQ (the broadcast FM demodulator, dsd_web_wfm.c) --
+//copies up to max complex samples from stream position *pos into out (interleaved I, Q as the ring
+//holds them) and moves *pos past them; rate gets their sample rate. *mark is the reader's copy of the
+//first sample of the current frequency and rate. *restart is set when the samples don't follow on from
+//the last ones read: a first read (*pos 0) starts at the newest sample, a retune or a new rate at its
+//first sample (a reader that kept up is right there, so the mark tells it), and a reader more than
+//half the ring behind at the newest quarter
+int spectrum_read_iq (uint64_t * pos, uint64_t * mark, int16_t * out, int max, uint32_t * rate, int * restart)
+{
+  *restart = 0;
+  if (!S.running || max <= 0) return 0;
+  pthread_mutex_lock (&S.ring_mtx);
+  if (!S.ring || !S.rate) { pthread_mutex_unlock (&S.ring_mtx); return 0; }
+  uint64_t avail = S.wtotal, p = *pos;
+  if (p == 0 || p > avail) { p = avail; *restart = 1; }
+  if (S.mark != *mark)
+  {
+    if (p < S.mark) p = S.mark;
+    *mark = S.mark;
+    *restart = 1;
+  }
+  if (avail - p > RING_SAMP / 2) { p = avail - RING_SAMP / 4; *restart = 1; }
+  size_t n = (size_t)(avail - p);
+  if (n > (size_t)max) n = (size_t)max;
+  size_t at = (size_t)(p & RING_MASK), first = n;
+  if (first > RING_SAMP - at) first = RING_SAMP - at;
+  memcpy (out, S.ring + 2 * at, first * 2 * sizeof(int16_t));
+  if (n > first) memcpy (out + 2 * first, S.ring, (n - first) * 2 * sizeof(int16_t));
+  *pos = p + n;
+  *rate = S.rate;
+  pthread_mutex_unlock (&S.ring_mtx);
+  return (int)n;
+}
+
 //--- Worker -----------------------------------------------------------------
 static void publish (const float * lin_power, int n, uint32_t center, uint32_t rate)
 {

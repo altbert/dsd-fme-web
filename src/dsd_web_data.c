@@ -3019,6 +3019,7 @@ static char * build_system (dsd_opts * opts, dsd_state * state)
     if (state->nxdn_location_site_code) jb_int (&b, "site", state->nxdn_location_site_code);
     jb_obj_end (&b);
   }
+  wfm_system_json (&b); //broadcast FM: the station's RDS
   jb_obj_end (&b);
   char * s = b.buf ? b.buf : strdup ("{\"type\":\"system\"}");
   b.buf = NULL;

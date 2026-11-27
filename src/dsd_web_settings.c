@@ -2,11 +2,11 @@
  * dsd_web_settings.c
  * Settings the web page keeps on the DSD-FME host
  *
- * The band scan's and the bookmark scan's settings live here instead of in
- * each browser, so every browser shows the same ones and they survive a
- * restart: in web_settings.json, next to the bookmark file. Only touched on the
- * decoder thread (from web_poll), like the bookmarks; a change is written
- * straight back to disk and sent to every connected page.
+ * The band scan's and the bookmark scan's settings, and broadcast FM's, live
+ * here instead of in each browser, so every browser shows the same ones and
+ * they survive a restart: in web_settings.json, next to the bookmark file. Only
+ * touched on the decoder thread (from web_poll), like the bookmarks; a change is
+ * written straight back to disk and sent to every connected page.
  *-----------------------------------------------------------------------------*/
 
 #include "dsd_web.h"
@@ -26,6 +26,8 @@ static struct
   int skip_bookmarked;
   int keep_going;
   double hang;                //bookmark scan: s it listens after a bookmark goes quiet
+  int wfm_stereo;             //broadcast FM: decode stereo when the pilot is there
+  int wfm_deemph;             //...de-emphasis in us (50 most of the world, 75 the Americas), 0 off
 } S;
 
 //at most n-1 bytes, without cutting a UTF-8 sequence; control characters become spaces (newlines stay
@@ -56,6 +58,9 @@ static void defaults (void)
   S.skip_bookmarked = 1;
   S.keep_going = 0;
   S.hang = 2;
+  S.wfm_stereo = 1;
+  S.wfm_deemph = 50;
+  wfm_configure (S.wfm_stereo, S.wfm_deemph);
 }
 
 //take what an object holds of band_scan and bookmark_scan, leaving the rest as it is
@@ -87,6 +92,17 @@ static void take (jv * o)
     double h = jv_num (m, "hang", 2);
     S.hang = !(h >= 0) ? 0 : (h > 600 ? 600 : h);
   }
+  jv * w = jv_get (o, "wfm");
+  if (w && w->t == JV_OBJ)
+  {
+    if (jv_has (w, "stereo")) S.wfm_stereo = jv_bool (w, "stereo", 1);
+    if (jv_has (w, "deemph"))
+    {
+      long long us = jv_int (w, "deemph", 50);
+      S.wfm_deemph = us == 75 || us == 0 ? (int)us : 50;
+    }
+    wfm_configure (S.wfm_stereo, S.wfm_deemph); //the demodulator takes it at once
+  }
 }
 
 static void put (jb * b)
@@ -102,6 +118,10 @@ static void put (jb * b)
   jb_obj_end (b);
   jb_obj (b, "bookmark_scan");
   jb_dbl (b, "hang", S.hang, 1);
+  jb_obj_end (b);
+  jb_obj (b, "wfm");
+  jb_bool (b, "stereo", S.wfm_stereo);
+  jb_int (b, "deemph", S.wfm_deemph);
   jb_obj_end (b);
 }
 

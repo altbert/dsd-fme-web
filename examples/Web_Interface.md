@@ -47,7 +47,7 @@ software that demodulates the signal and sends DSD-FME the audio.
 |-------|-------|--------------------------|
 | `-i rtl` | RTL-SDR dongle on this computer | Everything |
 | `-i rtltcp:host:port:...` | RTL-SDR dongle on another machine running `rtl_tcp` | Everything in principle, but untested; the capture rate, bandwidth and RTL AGC controls don't work over rtl_tcp yet ([TODO](../TODO.md)) |
-| `-i tcp -U 4532` | Anything SDR++ supports: HackRF, Airspy, SDRplay, LimeSDR, PlutoSDR, … | Decode and tune; no spectrum, waterfall, band scan or RTL settings |
+| `-i tcp -U 4532` | Anything SDR++ supports: HackRF, Airspy, SDRplay, LimeSDR, PlutoSDR, … | Decode and tune; no spectrum, waterfall, band scan, broadcast FM or RTL settings |
 | `-i tcp` or `-i pulse` alone | Any radio, any SDR program | Decode; you tune in the SDR program |
 
 **Other SDRs through SDR++.** In SDR++, set the VFO's audio sink to
@@ -58,9 +58,9 @@ frequency, pick or scan bookmarks, or follow trunked calls (this rigctl path
 hasn't been tested from the web page yet). All decoding and its views work:
 readouts, slots, activity log, packet data, radios, map, keys, browser audio
 and recordings. The spectrum and waterfall (with click-to-tune, ‹ › « » and
-auto-tune), the band scan, the squelch's Auto floor and the RTL settings in the
-RF tab need raw IQ samples, which DSD-FME only gets from an RTL-SDR; SDR++ has
-its own waterfall and squelch.
+auto-tune), the band scan, broadcast FM, the squelch's Auto floor and the RTL
+settings in the RF tab need raw IQ samples, which DSD-FME only gets from an
+RTL-SDR; SDR++ has its own waterfall, squelch and broadcast FM.
 DSD-FME's notes say SDR++ copes with weak signals better than the built-in RTL
 demodulator, so this setup is worth a try with an RTL-SDR too.
 
@@ -79,7 +79,7 @@ frame holds fewer. The RTL hands over its samples a USB transfer at a time, and
 the spectrum runs one transfer behind the receiver to keep its frames evenly
 spaced: about 0.13 s at the default sample rate, 0.5 s at 0.25 MSPS. The
 shaded band around the tuned frequency is the channel the demodulator takes
-in (Bandwidth in the RF tab). Click anywhere on the spectrum or waterfall to
+in (Bandwidth in the RF tab, or 200 kHz with Broadcast FM). Click anywhere on the spectrum or waterfall to
 tune the dongle there.
 
 **Tuning** — type a frequency (`851.0125M`, `154987500`, `446M`…) or click the
@@ -163,7 +163,7 @@ Auto-tune, the band scan and trunking stop the scan. *Select all* selects
 every bookmark the search and group filter show, *Unselect all* unselects them
 all; export and import keep the selection. Hang and the band scan's settings
 are kept on the host too, in `web_settings.json` next to the bookmark file, so
-every browser shows the same ones.
+every browser shows the same ones (Broadcast FM's Stereo and de-emphasis too).
 
 **Analog FM** — while no digital sync is held, the audio the analog monitor
 would play is checked for a CTCSS tone, a DCS code and the DTMF ANI some radios
@@ -181,8 +181,47 @@ transmission gets an Activity item only when the monitor plays it for 2 s and
 it sounds like speech, so noise over a low squelch doesn't fill the log.
 The DTMF high group goes up to 1633 Hz: keep the RTL bandwidth at 6 kHz or more.
 
+**Broadcast FM** — the decoder *Broadcast FM (WFM)* plays FM radio stations
+(88–108 MHz) in the browser, in stereo; the sound carrier of an analog TV
+channel plays too, quieter, since it deviates less. The demodulator the other
+decoders use takes 24 kHz at most, so this one is separate: it works on the
+RTL's raw IQ (`-i rtl` or `-i rtltcp`; with other inputs the line under the
+Decoder menu says so) and takes 200 kHz around the tuned frequency, the
+shaded band on the spectrum. Stereo plays while the station sends its 19 kHz
+pilot. The top bar's lamp and the Decode readout's *Audio* row then say
+*Stereo*; with no pilot, or a signal too weak to hold it, it plays mono, which
+hisses less. In the Decoder tab, *Stereo* off always plays mono and halves
+the traffic to the browser (96 kB/s instead of 192). The de-emphasis has to
+match where the station is: 50 µs in most of the world, 75 µs in the Americas
+and South Korea (the wrong one makes the treble a little dull or harsh). Both
+settings are kept on the host with the scans', in `web_settings.json`. The
+Level meter shows the audio's peak. There is no squelch, the audio only goes
+to browsers with Audio on (not to the host's speakers or the recordings), and
+the narrowband decoder's own audio is muted meanwhile. Auto-tune pauses, since
+a station's centre moves with its audio and every retune would break the
+sound. Bookmarks can carry this decoder like any other. Any capture rate
+works; on a laptop i5 it takes about 5 % of one core at the default 1 MSPS
+and 7 % at 3.2 MSPS.
+
+The Decode card's system box then shows the station's **RDS**, the data
+broadcasters send on a 57 kHz subcarrier, and the Decode readout's *System* row
+shows the station's name. Under *Station*: its name, radio text, programme type
+(and its own name for it, when it sends one), whether it carries traffic
+information and a traffic announcement is on now, music or speech, and the clock
+time it sends once a minute (local, with its UTC offset). Under *Reception*: the
+stereo pilot's level, the share of the last 50 RDS blocks that came through
+intact, the de-emphasis, the PI code (the station's identity, with its extended
+country code) and the other frequencies the station lists for itself. The
+programme types are named as Europe's RDS lists them; North American stations
+(RBDS) number some of them differently. RDS needs a stronger signal than the
+audio: a station can play clean stereo and still show no RDS. Damaged blocks
+with one or two wrong bits are corrected while most come through, but the name,
+the radio text, the clock and the frequencies are only taken from blocks that
+came through intact, so a weak station fills them in slowly instead of wrongly.
+Retuning clears all of it.
+
 **Decode** — pick the decoder class (AUTO, TDMA trunk, P25 P1/P2, DMR, NXDN,
-dPMR, YSF, D-STAR, M17, ProVoice, EDACS), modulation, signal inversion, TDMA
+dPMR, YSF, D-STAR, M17, ProVoice, EDACS, analog FM, broadcast FM), modulation, signal inversion, TDMA
 slot on/off, digital/analog gain and the audio filters. Live call info is shown
 per slot (TG/SRC, group/private, burst type, errors, ENC alg/key, talker alias,
 GPS), plus site/system context (P25 WACN/SYS/NAC/RFSS/SITE, DMR colour code and

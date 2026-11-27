@@ -304,21 +304,25 @@ function esc(s){ return (s==null?'':(''+s)); }
 function escH(s){ return esc(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function renderStatus(m){
   const d=m.decode||{}, inp=m.input||{}, tr=m.trunk||{}, fl=m.flags||{}, site=m.site||{}, au=m.auto||{}, aid=m.analog_id||{};
+  // broadcast FM plays from its own demodulator: stereo while the 19 kHz pilot is locked
+  const fm=m.wfm||{}, wfm=!!fm.on;
   // analog FM: the monitor plays it, or its CTCSS / DCS is heard (also with a digital decoder alone)
-  const ana = !d.carrier && (d.analog || !!aid.tone);
+  const ana = !wfm && !d.carrier && (d.analog || !!aid.tone);
   const aTone = aid.tone || (aid.active ? aid.tx_tone : ''), aAni = aid.active ? aid.ani : '';
-  setTxt($('st-carrier'), d.carrier ? 'Sync' : (ana ? 'Analog' : 'No sync'));
-  $('st-carrier').className = 'badge '+(d.carrier?'live':(ana?'warn':''));
+  setTxt($('st-carrier'), wfm ? (fm.stereo ? 'Stereo' : 'Mono') : d.carrier ? 'Sync' : (ana ? 'Analog' : 'No sync'));
+  $('st-carrier').className = 'badge '+(wfm ? (fm.stereo?'live':'warn') : d.carrier?'live':(ana?'warn':''));
   setTxt($('st-mode'), esc(d.name) || '—');
   // the readout's unlit segments are "8888.888888"; no frequency (non-RTL input) leaves them all dark
   dfStatus(inp);
-  $('d-sys').textContent = ana ? 'Analog FM' : (esc(d.sys) || '—');
-  // the frame row tells the tone and DTMF ANI of an analog transmission while it is on
+  const ps = wfm && sysPic && sysPic.fm && sysPic.fm.rds && sysPic.fm.rds.ps; // the station's name from its RDS
+  $('d-sys').textContent = wfm ? (ps || 'Broadcast FM') : ana ? 'Analog FM' : (esc(d.sys) || '—');
+  // the frame row tells the tone and DTMF ANI of an analog transmission while it is on, broadcast FM's audio
   const toneRow = ana && (aTone || aAni);
-  setTxt($('d-ftype-k'), toneRow ? 'Tone' : 'Frame');
-  $('d-ftype').textContent = toneRow ? [aTone, aAni && 'ANI '+aAni].filter(Boolean).join(', ') : (esc(d.ftype).trim()||'—');
-  $('d-mod').textContent = esc(d.mod)+', '+esc(d.rate)+' sps';
-  $('d-level').style.width = (d.level||0)+'%';
+  setTxt($('d-ftype-k'), wfm ? 'Audio' : toneRow ? 'Tone' : 'Frame');
+  $('d-ftype').textContent = wfm ? (!fm.rate_in ? 'Waiting for IQ' : fm.stereo ? 'Stereo, pilot locked' : fm.pilot ? 'Mono, Stereo off' : 'Mono, no pilot')
+    : toneRow ? [aTone, aAni && 'ANI '+aAni].filter(Boolean).join(', ') : (esc(d.ftype).trim()||'—');
+  $('d-mod').textContent = wfm ? 'WFM, '+(fm.rate_if||0)+' sps' : esc(d.mod)+', '+esc(d.rate)+' sps';
+  $('d-level').style.width = Math.min(100, (wfm ? fm.level : d.level)||0)+'%';
   const sq=inp.squelch||1, rms=inp.rms||0;
   $('d-rms').style.width = Math.min(100, rms/ (sq*2||200) *100)+'%';
   $('d-rmsv').textContent = rms+' / '+sq;
@@ -381,7 +385,8 @@ function renderStatus(m){
   if (d.mod) hostVal('modu', d.mod.toLowerCase());
   const sp = m.spectrum || {};
   hostVal('fftsize', sp.fft); hostVal('fps', sp.fps); hostVal('avg', sp.avg);
-  if ((inp.bw||0) !== bandKHz){ bandKHz = inp.bw||0; placeBand(); }
+  const bw = wfm ? 200 : (inp.bw||0); // the band the demodulator takes: broadcast FM's channel filter, or the RTL bandwidth
+  if (bw !== bandKHz){ bandKHz = bw; placeBand(); }
   if (inp.rate !== undefined){
     if (document.activeElement !== $('rtlrate')) $('rtlrate').value = String(inp.rate_target||0);
     $('rtlratev').textContent = 'Running at '+(inp.rate/1e6).toFixed(3)+' MSPS';
@@ -1272,10 +1277,32 @@ setInterval(()=>{
 setInterval(()=>{ if (radios.size) renderRadios(); }, 5000);
 
 //---------------------------------------------------------------- system picture
+// RDS programme types as Europe's RDS lists them (EN 50067, the names as redsea has them); North American
+// stations (RBDS) number some of them differently
+const PTY_RDS = ['No programme type','News','Current affairs','Information','Sport','Education','Drama','Culture','Science',
+  'Varied','Pop music','Rock music','Easy listening','Light classical','Serious classical','Other music','Weather','Finance',
+  "Children's programmes",'Social affairs','Religion','Phone-in','Travel','Leisure','Jazz music','Country music',
+  'National music','Oldies music','Folk music','Documentary','Alarm test','Alarm'];
 function renderSystem(m){
   const kv=rows=>'<div class="kv">'+rows.filter(r=>r[1]!==undefined && r[1]!=='' && r[1]!==null)
     .map(([k,v,c])=>'<span class="k">'+escH(k)+'</span><span class="v'+(c?' '+c:'')+'">'+escH(v)+'</span>').join('')+'</div>';
   let h='';
+  if (m.fm){ const f=m.fm, r=f.rds||{};
+    // what the station's RDS says (text comes over the air: kv escapes it), then how it comes in
+    const st=[['Name',r.ps],['Radio text',r.rt],
+      ['Programme',[r.pty>0 ? PTY_RDS[r.pty] : '', r.ptyn].filter(Boolean).join(', ')],
+      ['Traffic',r.tp ? (r.ta ? 'Traffic programme, announcement on now' : 'Traffic programme') : undefined],
+      ['Content',r.ms==='music' ? 'Music' : r.ms==='speech' ? 'Speech' : undefined],
+      ['Station clock',r.ct]];
+    if (!st.some(x=>x[1])) st.push(['RDS', r.sync ? 'Receiving' : 'None heard yet']);
+    // six rows a column fit the box: the codes and the other frequencies go with the reception
+    h+='<div><h4>Station</h4>'+kv(st)+'</div>';
+    h+='<div><h4>Reception</h4>'+kv([['Stereo pilot',f.pilot ? (+f.pilot_pct).toFixed(1)+' % of the deviation' : 'None, playing mono'],
+      ['RDS',r.sync ? r.good+' % of blocks intact' : r.groups ? 'Lost' : 'Not received'],
+      ['De-emphasis',f.deemph ? f.deemph+' µs' : 'Off'],
+      ['PI code',r.pi!==undefined ? r.pi+(r.ecc ? ', country code '+r.ecc : '') : undefined],
+      ['Other frequencies',(r.af||[]).length ? r.af.map(fmtMHz).join(', ')+' MHz' : undefined]])+'</div>';
+  }
   if (m.dmr){ const d=m.dmr;
     h+='<div><h4>DMR '+(d.ms?'direct mode':'repeater')+'</h4>'+kv([['Color code',d.cc],['System code',d.syscode],['Vendor',[d.brand,d.sub].filter(x=>x).join(' ')],['Site',d.site],['Rest channel',d.rest],
       ['Access',d.ras?'Restricted (RAS)':undefined,'cipher'],
@@ -1304,7 +1331,7 @@ function logConsole(line){
 //---------------------------------------------------------------- bookmarks
 let bms = [], bmEdit = 0, bmCurId = 0;
 const MODE_LABEL = {autodecode:'Auto-detect', auto:'AUTO', tdma:'TDMA', p25p1:'P25p1', p25p2:'P25p2', dmr:'DMR', nxdn48:'NXDN48',
-  nxdn96:'NXDN96', dpmr:'dPMR', ysf:'YSF', dstar:'D-STAR', m17:'M17', provoice:'ProVoice', edacs:'EDACS', analog:'Analog'};
+  nxdn96:'NXDN96', dpmr:'dPMR', ysf:'YSF', dstar:'D-STAR', m17:'M17', provoice:'ProVoice', edacs:'EDACS', analog:'Analog', wfm:'WFM'};
 const MODS = ['c4fm','qpsk','gfsk'];
 
 // bookmark decoder choices: keep / auto-detect + everything the decoder dropdown offers
@@ -1599,6 +1626,9 @@ function settingsSet(m){
   reflect('bs-skip', b.skip_bookmarked); reflect('bs-keep', b.keep_going);
   if (sc.hang != null && idle('sc-hang')) $('sc-hang').value = sc.hang;
   bsCustom();
+  const fm = m.wfm || {};
+  reflect('tg-wfmst', fm.stereo !== false);
+  if (fm.deemph != null && idle('wfm-de')) $('wfm-de').value = String(fm.deemph);
 }
 function settingsMigrate(m){
   let bs = null, sc = null;
@@ -1611,6 +1641,10 @@ function settingsMigrate(m){
   send(o); // the host sends every page the settings back
   return true;
 }
+
+// broadcast FM's settings are kept with the scans' (the host saves them and sends every page the result)
+$('tg-wfmst').onclick=()=>{ const on=!$('tg-wfmst').classList.contains('on'); reflect('tg-wfmst', on); send({cmd:'settings_set', wfm:{stereo:on}}); };
+$('wfm-de').onchange=()=>send({cmd:'settings_set', wfm:{deemph:+$('wfm-de').value}});
 
 $('bs-preset').onchange=()=>{ bsCustom(); bsSave(); };
 for (const id of ['bs-lo','bs-hi']) $(id).onchange=bsSave;

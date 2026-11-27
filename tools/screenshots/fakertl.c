@@ -8,7 +8,9 @@
 // FAKERTL_STATIONS lists freq:type:amp[:option...], the frequency in Hz and the carrier amplitude in
 // 8-bit steps (the noise sigma is 3). Types: m17 (4FSK at 4800 Bd: M17 stream frames whose LICH
 // decodes, carrying a demo LSF from DEMO to @ALL; the voice payload is random), m17burst (the same,
-// on for 6 s of every 20), fm (voice-like analog FM), cw (bare carrier), wide (broadcast-like FM), and
+// on for 6 s of every 20), fm (voice-like analog FM), cw (bare carrier), wide (broadcast-like FM, mono),
+// wfm (broadcast FM in stereo: a 1 kHz tone on the left, 2.5 kHz on the right, the 19 kHz pilot, and
+// RDS from a made-up station: PI C0DE, "DEMO FM", radio text, Pop music, clock time, three AFs), and
 // dmr, dpmr, nxdn48 and nxdn96: the protocol's frame sync at its frame period with random symbols
 // in between (NXDN with a voice frame's LICH after the sync, so the decoder keeps the carrier). Those
 // decode to nothing but hold the decoders' sync.
@@ -39,7 +41,7 @@ typedef void (*rtlsdr_read_async_cb_t) (unsigned char * buf, uint32_t len, void 
 struct rtlsdr_dev { volatile uint32_t freq; volatile uint32_t rate; volatile int cancel; };
 static struct rtlsdr_dev dev0 = { 100000000, 1008000, 0 };
 
-enum { T_M17, T_M17B, T_FM, T_CW, T_WIDE, T_DMR, T_DPMR, T_NXDN48, T_NXDN96 };
+enum { T_M17, T_M17B, T_FM, T_CW, T_WIDE, T_WFM, T_DMR, T_DPMR, T_NXDN48, T_NXDN96 };
 typedef struct
 {
   double freq, amp, phase; int type; uint32_t seed;
@@ -51,6 +53,11 @@ typedef struct
   char dtmf[16];             // ANI sent at each key-up
   uint64_t m17_fn;           // M17: frame number + 1 that m17_d holds
   uint8_t m17_d[184];        // its payload dibits
+  uint64_t rds_next;         // wfm: index of the next RDS bit to code
+  int rds_e;                 // the last bit after differential coding
+  uint8_t rds_bits[104];     // the group being sent
+  int rds_pos;               // bits of it sent, 0 before the first group
+  uint32_t rds_n;            // groups so far
 } station;
 static station st[32];
 static int nst, loaded;
@@ -82,7 +89,7 @@ static void load_stations (void)
     double f = 0, a = 20;
     if (sscanf (tok, "%lf:%15[^:]:%lf", &f, type, &a) < 2) continue;
     int t = !strcmp (type, "m17") ? T_M17 : !strcmp (type, "m17burst") ? T_M17B : !strcmp (type, "fm") ? T_FM
-          : !strcmp (type, "cw") ? T_CW : !strcmp (type, "wide") ? T_WIDE : !strcmp (type, "dmr") ? T_DMR
+          : !strcmp (type, "cw") ? T_CW : !strcmp (type, "wide") ? T_WIDE : !strcmp (type, "wfm") ? T_WFM : !strcmp (type, "dmr") ? T_DMR
           : !strcmp (type, "dpmr") ? T_DPMR : !strcmp (type, "nxdn48") ? T_NXDN48 : !strcmp (type, "nxdn96") ? T_NXDN96 : -1;
     if (t < 0) { fprintf (stderr, "fakertl: unknown station type %s\n", type); continue; }
     station * s = &st[nst++];
@@ -264,6 +271,85 @@ static double fm_dev (station * s, double t)
              (0.5 * sin (2 * M_PI * 420 * t) + 0.3 * sin (2 * M_PI * 1170 * t) + 0.2 * sin (2 * M_PI * 2350 * t));
 }
 
+// RDS of the wfm station: the 26-bit block of a word, with its checkword for the block's offset word
+static uint32_t rds_block (uint16_t m, uint16_t off)
+{
+  uint32_t r = (uint32_t)m << 10;
+  for (int i = 25; i >= 10; i--)
+    if (r >> i & 1) r ^= 0x5B9u << (i - 10);
+  return (uint32_t)m << 10 | ((r & 0x3FF) ^ off);
+}
+
+// the n-th group: 0A (a PS segment, music, two AF codes) and 2A (a radio text segment) by turns, 1A (ECC E0)
+// every 30 and 4A (UTC from the system clock) every 60. Text is in the RDS character set: \x8E is ¡, \x9A ñ
+static void rds_group (uint32_t n, uint16_t * w)
+{
+  static const char ps[] = "DEMO FM ", rt[] = "Broadcast FM demo with RDS: \x8E" "buena se\x9A" "al!\r";
+  static const uint8_t af[4][2] = { { 224 + 3, 24 }, { 136, 178 }, { 205, 205 }, { 205, 205 } }; // 89.9 101.1 105.3 MHz
+  uint16_t b = 1 << 10 | 10 << 5; // traffic programme, PTY 10
+  w[0] = 0xC0DE;
+  if (n % 60 == 0)
+  {
+    time_t now = time (NULL);
+    long mjd = 40587 + (long)(now / 86400), sod = (long)(now % 86400), hour = sod / 3600, minute = sod / 60 % 60;
+    w[1] = (uint16_t)(b | 4 << 12 | (mjd >> 15 & 3));
+    w[2] = (uint16_t)((mjd & 0x7FFF) << 1 | hour >> 4);
+    w[3] = (uint16_t)((hour & 15) << 12 | minute << 6);
+  }
+  else if (n % 30 == 1) { w[1] = (uint16_t)(b | 1 << 12); w[2] = 0x00E0; w[3] = 0; }
+  else if (n % 2 == 0)
+  {
+    int seg = (n / 2) % 4;
+    w[1] = (uint16_t)(b | 1 << 3 | seg);
+    w[2] = (uint16_t)(af[seg][0] << 8 | af[seg][1]);
+    w[3] = (uint16_t)((uint8_t)ps[2 * seg] << 8 | (uint8_t)ps[2 * seg + 1]);
+  }
+  else
+  {
+    int len = (int)strlen (rt), seg = (n / 2) % ((len + 3) / 4);
+    uint8_t c[4];
+    for (int k = 0; k < 4; k++) c[k] = 4 * seg + k < len ? (uint8_t)rt[4 * seg + k] : ' ';
+    w[1] = (uint16_t)(b | 2 << 12 | seg);
+    w[2] = (uint16_t)(c[0] << 8 | c[1]);
+    w[3] = (uint16_t)(c[2] << 8 | c[3]);
+  }
+}
+
+// the RDS bit with index idx (1187.5 a second) after differential coding
+static int rds_bit (station * s, uint64_t idx)
+{
+  static const uint16_t off[4] = { 0x0FC, 0x198, 0x168, 0x1B4 }; // A, B, C, D
+  while (s->rds_next <= idx)
+  {
+    if (s->rds_pos == 0 || s->rds_pos >= 104)
+    {
+      uint16_t w[4];
+      rds_group (s->rds_n++, w);
+      for (int k = 0; k < 4; k++)
+      {
+        uint32_t blk = rds_block (w[k], off[k]);
+        for (int i = 0; i < 26; i++) s->rds_bits[26 * k + i] = blk >> (25 - i) & 1;
+      }
+      s->rds_pos = 0;
+    }
+    s->rds_e ^= s->rds_bits[s->rds_pos++];
+    s->rds_next++;
+  }
+  return s->rds_e;
+}
+
+// broadcast FM stereo, 75 kHz deviation in all: L+R, the pilot at 10 % and L-R on the 38 kHz subcarrier,
+// in phase with the pilot (both sines start together), and RDS at 4 % on 57 kHz, each bit biphase coded
+// (one sine cycle, its sign the coded bit)
+static double wfm_dev (station * s, double t)
+{
+  double l = 0.8 * sin (2 * M_PI * 1000 * t), r = 0.8 * sin (2 * M_PI * 2500 * t), p = 2 * M_PI * 19000 * t;
+  double x = t * 1187.5;
+  uint64_t bi = (uint64_t)x;
+  double rds = (rds_bit (s, bi) ? 1.0 : -1.0) * sin (2 * M_PI * (x - (double)bi)) * sin (3 * p);
+  return 75000.0 * (0.45 * (l + r) + 0.1 * sin (p) + 0.45 * (l - r) * sin (2 * p) + 0.04 * rds);
+}
+
 // frequency deviation (Hz) at time t
 static double station_dev (station * s, double t)
 {
@@ -273,6 +359,7 @@ static double station_dev (station * s, double t)
     case T_DMR: case T_DPMR: case T_NXDN48: case T_NXDN96: return syn_dev (s, t);
     case T_FM: return fm_dev (s, t);
     case T_WIDE: return 60000.0 * (0.4 * sin (2 * M_PI * 1000 * t) + 0.3 * sin (2 * M_PI * 4700 * t) + 0.3 * sin (2 * M_PI * 13000 * t));
+    case T_WFM: return wfm_dev (s, t);
   }
   return 0;
 }

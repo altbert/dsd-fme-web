@@ -832,8 +832,10 @@ canvas{display:block;width:100%}
             <option value="provoice">ProVoice</option>
             <option value="edacs">EDACS EA</option>
             <option value="analog">Analog FM (no digital)</option>
+            <option value="wfm">Broadcast FM (WFM)</option>
           </select>
         </div>
+        <div class="hint res" id="res-mode" role="status"></div>
         <div class="row"><label for="modu">Modulation</label>
           <select id="modu"><option value="c4fm">C4FM</option><option value="qpsk">QPSK</option><option value="gfsk">GFSK</option></select>
           <button class="tgl sm" id="tg-inv">Invert</button>
@@ -844,6 +846,12 @@ canvas{display:block;width:100%}
         </div></div>
         <div class="row"><label for="gdig">Digital gain</label><input id="gdig" type="range" min="0" max="50" value="0" style="flex:1"><span id="gdigv" class="unit" style="min-width:5ch">auto</span></div>
         <div class="row"><label for="gana">Analog gain</label><input id="gana" type="range" min="0" max="100" value="50" style="flex:1"><span id="ganav" class="unit" style="min-width:5ch"></span></div>
+        <div class="row"><span class="lbl">Broadcast FM</span><div class="ctl">
+          <button class="tgl sm on" id="tg-wfmst" title="Decode stereo while the station sends its 19 kHz pilot">Stereo</button>
+          <select id="wfm-de" aria-label="De-emphasis" title="De-emphasis: 50 µs in most of the world, 75 µs in the Americas and South Korea">
+            <option value="50">50 µs de-emphasis</option><option value="75">75 µs de-emphasis</option><option value="0">No de-emphasis</option>
+          </select>
+        </div></div>
         <div class="row"><span class="lbl">Filters</span><div class="ctl">
           <button class="tgl sm" id="tg-hpfd">HPF-D</button>
           <button class="tgl sm" id="tg-hpf">HPF</button>

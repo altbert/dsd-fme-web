@@ -22,7 +22,7 @@
 
 //decoder keys the web UI knows, "autodecode" (bookmarks) hands the channel to the auto-decode machine
 static const char * web_modes[] = { "auto", "tdma", "p25p1", "p25p2", "dmr", "nxdn48", "nxdn96", "dpmr",
-  "ysf", "dstar", "m17", "provoice", "edacs", "analog", "autodecode", NULL };
+  "ysf", "dstar", "m17", "provoice", "edacs", "analog", "wfm", "autodecode", NULL };
 
 //band scan
 #define BS_MAX_RANGES 16
@@ -128,6 +128,7 @@ static struct
   //analog (non digital) audio passthrough
   int auto_analog;       //analog fallback in AUTO and auto-decode
   int user_monitor;      //Monitor toggle (or -8)
+  int wfm;               //the decoder is set to broadcast FM (dsd_web_wfm.c demodulates, the decoder idles)
   int gain_manual;       //last manual RTL LNA gain (dB), where the slider sits while hardware AGC runs
   int udpa_tried;        //UDP analog socket is opened on demand, once
   double analog_last;    //last time analog audio went out
@@ -345,6 +346,7 @@ static void mode_common (dsd_opts * opts, dsd_state * state)
   opts->analog_only = 0;                       //a -fA start can switch to digital decoders
   opts->use_cosine_filter = W.cosine_default;  //M17 turns the RRC filter off, the rest want it back
   opts->ssize = 128; opts->msize = 1024;       //startup defaults, only P25p1 uses the short ones (as -f1)
+  W.wfm = 0;
 }
 
 static void set_mode (dsd_opts * opts, dsd_state * state, const char * m)
@@ -449,6 +451,14 @@ static void set_mode (dsd_opts * opts, dsd_state * state, const char * m)
     opts->pulse_digi_out_channels = 1;
     sprintf (opts->output_name, "Analog Monitor");
   }
+  else if (!strcmp (m, "wfm"))
+  {
+    //no digital decoder and no narrowband monitor: dsd_web_wfm.c plays the station (apply_mode starts it)
+    mode_common (opts, state);
+    opts->pulse_digi_out_channels = 1;
+    W.wfm = 1;
+    sprintf (opts->output_name, "Broadcast FM");
+  }
 
   //P25p1's ring buffers are shorter (36 and 15). An index left past the new end never wraps,
   //because getFrameSync only wraps it on ==, so its writes run off sbuf through the rest of
@@ -483,6 +493,7 @@ static int mode_is_analog (dsd_opts * opts)
 //the web decoder key matching the current frame settings (however they were set), "" if none fits
 static const char * mode_key (dsd_opts * opts, dsd_state * state)
 {
+  if (W.wfm) return "wfm";
   if (opts->frame_provoice) return state->ea_mode == 1 ? "edacs" : "provoice";
   if (opts->frame_m17) return "m17";
   if (opts->frame_nxdn48) return "nxdn48";
@@ -519,6 +530,7 @@ static int analog_wanted (dsd_opts * opts)
 {
   //the carriers the band scan probes would just buzz; an analog find it holds on plays
   if (W.bs_state != BS_OFF) return (W.bs_state == BS_FOUND || W.bs_state == BS_FIXED) && W.bs_analog;
+  if (W.wfm) return 0; //it would play the broadcast station through the narrowband demodulator
   if (W.user_monitor || mode_is_analog (opts)) return 1;
   return W.auto_analog && opts->p25_trunk == 0 && (W.auto_decode || mode_is_auto (opts));
 }
@@ -577,6 +589,7 @@ static void apply_mode (dsd_opts * opts, dsd_state * state, const char * m)
   noCarrier (opts, state);
   reopen_audio (opts, ch, rate);
   update_analog (opts, state);
+  if (W.wfm) wfm_start (); else wfm_stop ();
 }
 
 static void hold_start (sync_hold * h, double now)
@@ -678,11 +691,13 @@ static void ad_enable (dsd_opts * opts, dsd_state * state, int on)
   web_log ("Auto-decode %s", on ? "enabled" : "disabled");
 }
 
-//decoder chosen from the dropdown or a bookmark; "autodecode" hands the channel to auto-decode
-static void select_decoder (dsd_opts * opts, dsd_state * state, const char * key)
+//decoder chosen from the dropdown or a bookmark; "autodecode" hands the channel to auto-decode.
+//Returns 0, or -1 when the input can't do it (broadcast FM needs the RTL's IQ)
+static int select_decoder (dsd_opts * opts, dsd_state * state, const char * key)
 {
-  if (!key || !key[0] || !web_mode_valid (key)) return;
-  if (!strcmp (key, "autodecode")) { ad_enable (opts, state, 1); return; }
+  if (!key || !key[0] || !web_mode_valid (key)) return 0;
+  if (!strcmp (key, "autodecode")) { ad_enable (opts, state, 1); return 0; }
+  if (!strcmp (key, "wfm") && opts->audio_in_type != 3) return -1;
   if (W.auto_decode)
   {
     W.auto_decode = 0;
@@ -690,6 +705,7 @@ static void select_decoder (dsd_opts * opts, dsd_state * state, const char * key
   }
   apply_mode (opts, state, key);
   web_log ("Decoder: %s", opts->output_name);
+  return 0;
 }
 
 //move to a new channel (auto-tune's small nudges use do_tune and keep the probe going); quiet: without
@@ -718,7 +734,8 @@ static void peak_cancel (void)
 
 static void tune_bookmark (dsd_opts * opts, dsd_state * state, const web_bookmark * bm)
 {
-  select_decoder (opts, state, bm->mode);
+  if (select_decoder (opts, state, bm->mode) < 0)
+    web_log ("Bookmark %s: broadcast FM needs IQ from the RTL-SDR (-i rtl or -i rtltcp), the decoder stays as it is.", bm->name);
   retune (opts, state, (long)bm->freq);
   if (bm->mod[0]) set_modulation (opts, state, bm->mod);
   web_log ("Bookmark: %s", bm->name);
@@ -2284,7 +2301,16 @@ static void apply_command (dsd_opts * opts, dsd_state * state, int client, jv * 
   {
     bs_stop (opts, state, " (decoder chosen by hand)");
     sc_stop (" (decoder chosen by hand)");
-    select_decoder (opts, state, jv_str (cmd, "mode", "auto"));
+    if (select_decoder (opts, state, jv_str (cmd, "mode", "auto")) < 0)
+      cmd_result (client, "mode", 0, "Broadcast FM needs IQ from the RTL-SDR (-i rtl or -i rtltcp); the decoder stays %s.", opts->output_name);
+    else if (W.wfm)
+    {
+      web_wfm_info fm;
+      wfm_get (&fm);
+      cmd_reply (client, "mode", 1, fm.running ? "Broadcast FM: 200 kHz around the tuned frequency, from the RTL's IQ. No squelch."
+                                               : "Broadcast FM: unable to start its thread.");
+    }
+    else cmd_reply (client, "mode", 1, "");
   }
   else if (!strcmp (c, "modulation"))
   {
@@ -2940,6 +2966,7 @@ static void run_auto_tune (dsd_opts * opts, dsd_state * state)
   if (!W.auto_tune || opts->audio_in_type != 3) return;
   spec_sum * s = &W.at_sum;
   if (opts->p25_trunk || opts->scanner_mode || W.sk_dir) { s->frames = 0; return; } //don't fight trunk/scan tuners or a seek
+  if (W.wfm) { s->frames = 0; return; } //a broadcast station's center moves with its audio, and a retune glitches it
   if (spec_sum_add (s, opts) < (W.at_lock ? AT_HOLD : AT_MEASURE)) return;
   long long cur = s->center, reach = W.at_lock ? AT_FOLLOW : AT_REACH;
   bs_peak pk[8];
@@ -3287,6 +3314,18 @@ static void build_status (dsd_opts * opts, dsd_state * state, jb * b)
   jb_dbl (b, "audio_gain", opts->audio_gain, 1); //the Digital gain slider: 0 is auto
   jb_obj_end (b);
 
+  //broadcast FM (its Stereo and De-emphasis settings are in the settings message)
+  web_wfm_info fm;
+  wfm_get (&fm);
+  jb_obj (b, "wfm");
+  jb_bool (b, "on", fm.running);
+  jb_bool (b, "pilot", fm.pilot);
+  jb_bool (b, "stereo", fm.stereo);
+  jb_int (b, "rate_in", fm.rate_in);
+  jb_int (b, "rate_if", fm.rate_if);
+  jb_int (b, "level", fm.level);
+  jb_obj_end (b);
+
   //spectrum settings, so every page shows the ones running
   int s_fft, s_fps, s_avg;
   spectrum_get_config (&s_fft, &s_fps, &s_avg);
@@ -3616,6 +3655,7 @@ void web_shutdown (dsd_opts * opts, dsd_state * state)
 {
   UNUSED2(opts, state);
   if (!W.inited) return;
+  wfm_stop (); //reads the spectrum's ring
   spectrum_stop ();
   web_server_stop ();
   web_rec_shutdown ();
@@ -3632,6 +3672,7 @@ int web_analog_playing (void)
 void web_audio_push (dsd_opts * opts, const void * data, size_t nbytes, int analog)
 {
   if (!W.inited || nbytes == 0) return;
+  if (W.wfm) return; //the broadcast FM thread sends the audio (dsd_web_wfm.c)
   if (analog) W.analog_last = spectrum_now ();
   //calls are recorded as they play here, with or without a browser listening
   web_rec_audio (data, nbytes, analog ? 1 : opts->pulse_digi_out_channels, analog ? 0 : opts->floating_point,
