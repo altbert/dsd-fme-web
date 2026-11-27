@@ -567,6 +567,7 @@ void wfm_system_json (jb * b)
   jb_uint (b, "groups", r.groups);
   if (r.pi >= 0) jb_hex (b, "pi", (unsigned)r.pi, 4);
   if (r.ps[0]) jb_str (b, "ps", r.ps);
+  if (r.ps_text[0]) jb_str (b, "ps_text", r.ps_text);
   if (r.rt[0]) jb_str (b, "rt", r.rt);
   if (r.ptyn[0]) jb_str (b, "ptyn", r.ptyn);
   if (r.pty >= 0) jb_int (b, "pty", r.pty);

@@ -211,7 +211,12 @@ information and a traffic announcement is on now, music or speech, and the clock
 time it sends once a minute (local, with its UTC offset). Under *Reception*: the
 stereo pilot's level, the share of the last 50 RDS blocks that came through
 intact, the de-emphasis, the PI code (the station's identity, with its extended
-country code) and the other frequencies the station lists for itself. The
+country code) and the other frequencies the station lists for itself. Many
+stations scroll or page longer text through the 8 characters meant for their
+name; the name shown is what the station keeps coming back to (a page that
+stays, or the text its pages repeat), usually found within a few seconds, and
+until then the page on air. Anything else it scrolls through them, such as a
+song title, shows under the name as *Scrolling*. The
 programme types are named as Europe's RDS lists them; North American stations
 (RBDS) number some of them differently. RDS needs a stronger signal than the
 audio: a station can play clean stereo and still show no RDS. Damaged blocks

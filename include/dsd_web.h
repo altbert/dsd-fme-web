@@ -188,7 +188,8 @@ typedef struct
   int pi;              //programme identification, -1 none yet
   int pty, tp, ta, ms; //programme type, traffic programme, traffic announcement, 1 music 0 speech; -1 not heard
   int ecc;             //extended country code, -1 none
-  char ps[40];         //station name, UTF-8, "" until all 8 characters came
+  char ps[200];        //station name, UTF-8: the PS, or the text it scrolls through; "" until a whole page came
+  char ps_text[260];   //while the PS pages change: the text scrolled or paged through since the last break
   char rt[260];        //radio text, "" until a whole one came
   char ptyn[40];       //programme type name
   char ct[48];         //clock time the station sent, local, "" none

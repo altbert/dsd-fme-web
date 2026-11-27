@@ -19,6 +19,12 @@
  * clock time and the alternative frequencies. What is decoded is published
  * under a lock for the page (rds_get); the rest runs on the broadcast FM thread.
  *
+ * The 8 characters of the PS are meant for the name, but many stations page or
+ * scroll longer text through them. A page only counts once its four segments
+ * came in order, and the pages are chained into a stream, joined where one is
+ * the last scrolled on by 1 to 4 characters; the name is a page that stays, or
+ * the text the stream repeats, and the text being scrolled shows too.
+ *
  * The character table (G0, EN 50067 Annex E) is redsea's (src/text/rdsstring.cc),
  * whose source files carry this notice:
  *
@@ -48,6 +54,10 @@
 #define RDS_FS    19000.0  //decimated to no less than this: 8 samples a symbol
 #define RRC_SPAN  4        //matched filter: symbols each side
 #define RING      32       //matched filter outputs kept for the timing interpolation (a power of 2)
+#define PS_STREAM 256      //PS pages kept one after another, to find what they scroll or page through
+#define PS_HELD   4        //a PS page that comes this many times in a row is the name
+#define PS_BREAK  0x01     //in the stream: two pages that don't join
+#define PS_CAND   6        //texts that proved to be a name (held, or repeated), with their votes
 #define T_GAIN    0.01     //timing loop: share of a symbol the normalized error moves the strobe
 #define LOST_BAD  42       //sync is dropped with more bad blocks than this in the last 50 (redsea's limit)...
 #define LOST_RUN  10       //...or this many in a row (the station faded, or the frequency changed)
@@ -119,6 +129,13 @@ struct rds_dec
   int pty_cand, tp_cand;     //programme type and traffic flag as last heard: taken when heard twice
   uint8_t ps[8], rt[64], ptyn[8];
   int ps_mask, ptyn_mask, ptyn_ab, rt_ab, rt_b;
+  int ps_loose;              //the station sends its PS segments out of order: whole sets count
+  int ps_since;              //PS segments since the last whole page
+  uint8_t page[8];           //the last whole PS page...
+  int page_n;                //...and how many times in a row it came, 0 none yet
+  uint8_t stream[PS_STREAM]; //the pages one after another (PS_BREAK where they don't join)
+  int slen;
+  struct { uint8_t t[64]; int n; unsigned votes; } cand[PS_CAND]; //the name: the text with the most votes
   uint32_t rt_mask;          //2-character units received
   char rt_done[260];         //the last whole radio text
   char ct[48];
@@ -190,6 +207,8 @@ static void forget_station (rds_dec * r)
   memset (r->rt, ' ', sizeof(r->rt));
   memset (r->ptyn, ' ', sizeof(r->ptyn));
   r->ps_mask = r->ptyn_mask = 0;
+  r->ps_loose = r->ps_since = r->page_n = r->slen = 0;
+  memset (r->cand, 0, sizeof(r->cand));
   r->ptyn_ab = r->rt_ab = r->rt_b = -1;
   r->rt_mask = 0;
   r->rt_done[0] = r->ct[0] = 0;
@@ -231,6 +250,154 @@ static void clock_time (rds_dec * r, const uint16_t * b)
   snprintf (r->ct, sizeof(r->ct), "%04d-%02d-%02d %02ld:%02ld (%s)", y, mo, dd, t / 60, t % 60, zone);
 }
 
+//G0 bytes to UTF-8, spaces at the ends and doubled ones left out, PS_BREAK as a space
+static void bytes_utf8 (const uint8_t * s, int n, char * out, size_t cap)
+{
+  uint8_t t[PS_STREAM];
+  int m = 0;
+  for (int i = 0; i < n && m < PS_STREAM; i++)
+  {
+    uint8_t c = s[i] == PS_BREAK ? ' ' : s[i];
+    if (c == ' ' && (m == 0 || t[m - 1] == ' ')) continue;
+    t[m++] = c;
+  }
+  text_utf8 (t, m, out, cap);
+}
+
+static void stream_add (rds_dec * r, const uint8_t * s, int n)
+{
+  if (r->slen + n > PS_STREAM)
+  {
+    int drop = r->slen + n - PS_STREAM / 2;
+    if (drop > r->slen) drop = r->slen;
+    memmove (r->stream, r->stream + drop, r->slen - drop);
+    r->slen -= drop;
+  }
+  memcpy (r->stream + r->slen, s, n);
+  r->slen += n;
+}
+
+//a vote for a text as the station's name: a page that stays votes each time it comes again, the text the
+//pages scroll through each time it repeats. A station sends its own name again and again; a song title
+//it scrolls between times repeats for a few minutes at most, so it seldom outvotes the name
+static void name_vote (rds_dec * r, const uint8_t * s, int n)
+{
+  if (n > 64) n = 64;
+  int at = -1, low = 0;
+  for (int i = 0; i < PS_CAND; i++)
+  {
+    if (r->cand[i].n == n && !memcmp (r->cand[i].t, s, n)) { at = i; break; }
+    if (r->cand[i].votes < r->cand[low].votes) low = i;
+  }
+  if (at < 0)
+  {
+    at = low;
+    memcpy (r->cand[at].t, s, n);
+    r->cand[at].n = n;
+    r->cand[at].votes = 0;
+  }
+  r->cand[at].votes++;
+}
+
+//the text with the most votes, -1 none yet
+static int name_best (const rds_dec * r)
+{
+  int best = -1;
+  for (int i = 0; i < PS_CAND; i++)
+    if (r->cand[i].votes && (best < 0 || r->cand[i].votes > r->cand[best].votes)) best = i;
+  return best;
+}
+
+//the text the stream repeats, if it does: the shortest tail that came twice in a row, with a break in it
+//(scrolling wraps round there) or 8 characters long, or else three times. It starts just after a break
+//(without one, after the longest run of spaces), the same one whichever page came last: of several,
+//the one that sorts first, so pages that alternate always give the same name
+static void ps_period (rds_dec * r)
+{
+  const uint8_t * s = r->stream;
+  int n = r->slen;
+  for (int p = 4; 2 * p <= n && p <= 64; p++)
+  {
+    const uint8_t * u = s + n - p;
+    if (memcmp (u - p, u, p)) continue;
+    const uint8_t * brk = memchr (u, PS_BREAK, p);
+    if (!brk && p < 8 && (3 * p > n || memcmp (u - 2 * p, u, p))) continue;
+    int text = 0;
+    for (int i = 0; i < p; i++) text |= u[i] != ' ' && u[i] != PS_BREAK;
+    if (!text) continue;
+    int longest = 0;
+    if (!brk)
+      for (int i = 0; i < p; i++)
+      {
+        int run = 0;
+        while (run < p && u[(i + run) % p] == ' ') run++;
+        if (run > longest) longest = run;
+      }
+    uint8_t t[64], best[64];
+    int have = 0;
+    for (int i = 0; i < p; i++)
+    {
+      //a start: just after a break, or (no break) just after a longest run of spaces
+      int prev = (i + p - 1) % p, start;
+      if (brk) start = u[prev] == PS_BREAK;
+      else
+      {
+        int run = 0;
+        while (run < p && u[(prev + p - run) % p] == ' ') run++;
+        start = u[i] != ' ' && run == longest;
+      }
+      if (!start) continue;
+      for (int k = 0; k < p; k++) t[k] = u[(i + k) % p];
+      if (!have || memcmp (t, best, p) < 0) { memcpy (best, t, p); have = 1; }
+    }
+    if (have) name_vote (r, best, p);
+    return;
+  }
+}
+
+//a whole PS page: the same as the last one (it stays: the name), or the next one in the stream
+static void ps_page (rds_dec * r, const uint8_t * pg)
+{
+  if (r->page_n && !memcmp (pg, r->page, 8))
+  {
+    if (++r->page_n == PS_HELD) r->slen = 0; //it stays: a name, not part of a scroll
+    if (r->page_n >= PS_HELD) name_vote (r, pg, 8);
+    return;
+  }
+  int ov = 0;
+  if (r->page_n && r->slen)
+    for (int k = 7; k >= 4; k--)
+      if (!memcmp (r->page + 8 - k, pg, k)) { ov = k; break; }
+  if (ov) stream_add (r, pg + ov, 8 - ov);
+  else
+  {
+    if (r->slen) { uint8_t b = PS_BREAK; stream_add (r, &b, 1); }
+    stream_add (r, pg, 8);
+  }
+  memcpy (r->page, pg, 8);
+  r->page_n = 1;
+  ps_period (r);
+}
+
+//a PS segment (two characters): a page is the segments 0, 1, 2 and 3 in that order, from blocks that
+//checked out; a station that never sends them in order gets whole sets of four instead
+static void ps_segment (rds_dec * r, int seg, uint8_t c0, uint8_t c1)
+{
+  if (++r->ps_since > 32) r->ps_loose = 1;
+  if (!r->ps_loose)
+  {
+    if (seg == 0) r->ps_mask = 0;
+    else if (!(r->ps_mask >> (seg - 1) & 1)) { r->ps_mask = 0; return; }
+  }
+  r->ps[2 * seg] = c0;
+  r->ps[2 * seg + 1] = c1;
+  r->ps_mask |= 1 << seg;
+  if (r->ps_mask != 0xF || (!r->ps_loose && seg != 3)) return;
+  r->ps_mask = 0;
+  r->ps_since = 0;
+  ps_page (r, r->ps);
+}
+
 //the radio text is taken once every unit up to its end (0x0D, or the whole 64 or 32) came
 static void rt_check (rds_dec * r)
 {
@@ -251,7 +418,32 @@ static void publish (rds_dec * r)
   o.good = o.sync && n ? (int)lround (100.0 * (n - __builtin_popcountll (r->hist)) / n) : 0;
   o.groups = r->groups;
   o.pi = r->pi; o.pty = r->pty; o.tp = r->tp; o.ta = r->ta; o.ms = r->ms; o.ecc = r->ecc;
-  if (r->ps_mask == 0xF) text_utf8 (r->ps, 8, o.ps, sizeof(o.ps));
+  //the name, or the page shown now until there is one; and while the pages change, the text being
+  //scrolled or paged through since the last break
+  int best = name_best (r);
+  if (best >= 0) bytes_utf8 (r->cand[best].t, r->cand[best].n, o.ps, sizeof(o.ps));
+  else if (r->page_n) bytes_utf8 (r->page, 8, o.ps, sizeof(o.ps));
+  if (r->page_n && r->page_n < PS_HELD && r->slen)
+  {
+    int from = r->slen;
+    while (from > 0 && r->stream[from - 1] != PS_BREAK) from--;
+    if (r->slen - from > 64) from = r->slen - 64;
+    bytes_utf8 (r->stream + from, r->slen - from, o.ps_text, sizeof(o.ps_text));
+    //nothing to show besides the name when it is the name (a piece of it, or it over and over)
+    if (o.ps[0])
+    {
+      char again[600];
+      size_t len = strlen (o.ps), at = 0;
+      while (at + len + 1 < sizeof(again) && at < strlen (o.ps_text) + 2 * len + 2)
+      {
+        memcpy (again + at, o.ps, len);
+        again[at + len] = ' ';
+        at += len + 1;
+      }
+      again[at] = 0;
+      if (strstr (again, o.ps_text)) o.ps_text[0] = 0;
+    }
+  }
   if (r->ptyn_mask == 0x3) text_utf8 (r->ptyn, 8, o.ptyn, sizeof(o.ptyn));
   snprintf (o.rt, sizeof(o.rt), "%s", r->rt_done);
   snprintf (o.ct, sizeof(o.ct), "%s", r->ct);
@@ -299,12 +491,7 @@ static void group (rds_dec * r)
       r->ta = b[1] >> 4 & 1;
       r->ms = b[1] >> 3 & 1;
       int seg = b[1] & 3;
-      if (xd)
-      {
-        r->ps[2 * seg] = (uint8_t)(b[3] >> 8);
-        r->ps[2 * seg + 1] = (uint8_t)b[3];
-        r->ps_mask |= 1 << seg;
-      }
+      if (xd) ps_segment (r, seg, (uint8_t)(b[3] >> 8), (uint8_t)b[3]);
       if (!ver && xc)
       {
         int a = b[2] >> 8, c = b[2] & 0xFF;

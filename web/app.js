@@ -1289,7 +1289,9 @@ function renderSystem(m){
   let h='';
   if (m.fm){ const f=m.fm, r=f.rds||{};
     // what the station's RDS says (text comes over the air: kv escapes it), then how it comes in
-    const st=[['Name',r.ps],['Radio text',r.rt],
+    // a station that scrolls or pages text through its name field: the name is what it keeps coming back
+    // to, and what it scrolls besides shows under it
+    const st=[['Name',r.ps],['Scrolling',r.ps_text],['Radio text',r.rt],
       ['Programme',[r.pty>0 ? PTY_RDS[r.pty] : '', r.ptyn].filter(Boolean).join(', ')],
       ['Traffic',r.tp ? (r.ta ? 'Traffic programme, announcement on now' : 'Traffic programme') : undefined],
       ['Content',r.ms==='music' ? 'Music' : r.ms==='speech' ? 'Speech' : undefined],

@@ -10,7 +10,9 @@
 // decodes, carrying a demo LSF from DEMO to @ALL; the voice payload is random), m17burst (the same,
 // on for 6 s of every 20), fm (voice-like analog FM), cw (bare carrier), wide (broadcast-like FM, mono),
 // wfm (broadcast FM in stereo: a 1 kHz tone on the left, 2.5 kHz on the right, the 19 kHz pilot, and
-// RDS from a made-up station: PI C0DE, "DEMO FM", radio text, Pop music, clock time, three AFs), and
+// RDS from a made-up station: PI C0DE, "DEMO FM", radio text, Pop music, clock time, three AFs; with
+// ps=scroll its name field scrolls "DEMO FM RADIO" a character a page, with ps=page it shows "DEMO FM"
+// and "RADIO" by turns), and
 // dmr, dpmr, nxdn48 and nxdn96: the protocol's frame sync at its frame period with random symbols
 // in between (NXDN with a voice frame's LICH after the sync, so the decoder keeps the carrier). Those
 // decode to nothing but hold the decoders' sync.
@@ -58,6 +60,7 @@ typedef struct
   uint8_t rds_bits[104];     // the group being sent
   int rds_pos;               // bits of it sent, 0 before the first group
   uint32_t rds_n;            // groups so far
+  int ps_mode;               // its name field: 0 "DEMO FM", 1 scrolls "DEMO FM RADIO", 2 two pages by turns
 } station;
 static station st[32];
 static int nst, loaded;
@@ -107,6 +110,7 @@ static void load_stations (void)
       else if (!strncmp (p, "ct=", 3)) s->ct = atof (p + 3);
       else if (!strncmp (p, "dcs=", 4)) { s->dcs = (int)strtol (p + 4, NULL, 8); s->dcs_word = dcs_word (s->dcs); }
       else if (!strncmp (p, "dtmf=", 5)) sscanf (p + 5, "%15[0-9A-D*#]", s->dtmf);
+      else if (!strncmp (p, "ps=", 3)) s->ps_mode = !strncmp (p + 3, "scroll", 6) ? 1 : !strncmp (p + 3, "page", 4) ? 2 : 0;
       else fprintf (stderr, "fakertl: unknown option %s\n", p);
       p = strchr (p, ':');
     }
@@ -282,9 +286,13 @@ static uint32_t rds_block (uint16_t m, uint16_t off)
 
 // the n-th group: 0A (a PS segment, music, two AF codes) and 2A (a radio text segment) by turns, 1A (ECC E0)
 // every 30 and 4A (UTC from the system clock) every 60. Text is in the RDS character set: \x8E is ¡, \x9A ñ
-static void rds_group (uint32_t n, uint16_t * w)
+static void rds_group (const station * s, uint32_t n, uint16_t * w)
 {
-  static const char ps[] = "DEMO FM ", rt[] = "Broadcast FM demo with RDS: \x8E" "buena se\x9A" "al!\r";
+  static const char scroll[] = "DEMO FM RADIO   ", rt[] = "Broadcast FM demo with RDS: \x8E" "buena se\x9A" "al!\r";
+  char ps[9];
+  uint32_t page = n / 16; // the PS group carries every other group, each page's four segments go out twice
+  if (s->ps_mode == 1) for (int i = 0; i < 8; i++) ps[i] = scroll[(page + i) % 16];
+  else memcpy (ps, s->ps_mode == 2 && (page & 1) ? "RADIO   " : "DEMO FM ", 8);
   static const uint8_t af[4][2] = { { 224 + 3, 24 }, { 136, 178 }, { 205, 205 }, { 205, 205 } }; // 89.9 101.1 105.3 MHz
   uint16_t b = 1 << 10 | 10 << 5; // traffic programme, PTY 10
   w[0] = 0xC0DE;
@@ -324,7 +332,7 @@ static int rds_bit (station * s, uint64_t idx)
     if (s->rds_pos == 0 || s->rds_pos >= 104)
     {
       uint16_t w[4];
-      rds_group (s->rds_n++, w);
+      rds_group (s, s->rds_n++, w);
       for (int k = 0; k < 4; k++)
       {
         uint32_t blk = rds_block (w[k], off[k]);
