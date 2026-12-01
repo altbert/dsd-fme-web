@@ -2131,7 +2131,7 @@ static void load_csv (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
       memset (state->trunk_lcn_freq, 0, sizeof(state->trunk_lcn_freq));
       state->lcn_freq_count = 0;
       csvChanImport (opts, state);
-      int n = 0; //channels in the map (the LCN list next to it stops at 26)
+      int n = 0; //channels in the map (the LCN list next to it stops when it is full)
       for (size_t i = 0; i < sizeof(state->trunk_chan_map) / sizeof(state->trunk_chan_map[0]); i++)
         if (state->trunk_chan_map[i]) n++;
       cmd_result (client, what, 1, "Imported channel map (%d channels).", n);
@@ -3359,15 +3359,18 @@ static void build_status (dsd_opts * opts, dsd_state * state, jb * b)
   jb_bool (b, "allow_list", opts->trunk_use_allow_list);
   jb_dbl (b, "hangtime", opts->trunk_hangtime, 2);
   jb_int (b, "tg_hold", state->tg_hold);
+  //the list's room: the scan list and the control channel hunt share it, and the page fills it from the bookmarks
+  const int lcn_max = (int)(sizeof(state->trunk_lcn_freq) / sizeof(state->trunk_lcn_freq[0]));
   jb_int (b, "scan_count", state->lcn_freq_count);
   jb_int (b, "scan_roll", state->lcn_freq_roll);
+  jb_int (b, "scan_max", lcn_max);
   jb_bool (b, "can", opts->audio_in_type == 3 || opts->use_rigctl == 1); //a receiver it can retune
   //seconds since the last frame sync: past the hang time the decoder leaves a voice channel, or
   //starts hunting for the control channel
   long long quiet = (long long)(time (NULL) - state->last_cc_sync_time);
   jb_int (b, "quiet", quiet < 0 ? 0 : (quiet > 99999 ? 99999 : quiet));
   jb_arr (b, "hunt");
-  for (int i = 0; i < state->lcn_freq_count && i < 26; i++)
+  for (int i = 0; i < state->lcn_freq_count && i < lcn_max; i++)
     if (state->trunk_lcn_freq[i]) jb_int (b, NULL, state->trunk_lcn_freq[i]);
   jb_arr_end (b);
   web_trunk_json (b);

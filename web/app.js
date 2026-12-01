@@ -831,6 +831,7 @@ function renderTrunk(m){
   reflect('tk-grp', tr.group); reflect('tk-prv', tr.private); reflect('tk-data', tr.data); reflect('tk-enc', tr.enc);
   reflect('tk-allow', tr.allow_list);
   if (document.activeElement !== $('tk-hang') && tr.hangtime !== undefined) $('tk-hang').value = tr.hangtime;
+  if (tr.scan_max){ const t='Fill with the bookmarks shown (first '+tr.scan_max+')'; if ($('btn-scanbm').title !== t) $('btn-scanbm').title = t; }
   renderTrunkNow();
 }
 
@@ -1950,7 +1951,8 @@ $('btn-group-cur').onclick=()=>{
   $('csv-group').value=rows.join('\n');
 };
 $('btn-scanset').onclick=()=>{ const fs=$('scanlist').value.split(/\s+/).map(parseFreq).filter(x=>x); send({cmd:'scan_set', freqs:fs}); };
-$('btn-scanbm').onclick=()=>{ $('scanlist').value=bmFiltered().slice(0,26).map(b=>fmtMHz(b.freq)+'M').join('\n'); };
+// as many as the host's list holds (scan_max)
+$('btn-scanbm').onclick=()=>{ $('scanlist').value=bmFiltered().slice(0,trk.scan_max||50).map(b=>fmtMHz(b.freq)+'M').join('\n'); };
 
 // auto
 $('tg-autotune').onclick=()=>{ const on=!$('tg-autotune').classList.contains('on'); send({cmd:'auto_tune', enable:on}); reflect('tg-autotune', on); };
