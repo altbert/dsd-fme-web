@@ -1998,8 +1998,8 @@ $('btn-group-cur').onclick=()=>{
   $('csv-group').value=rows.join('\n');
 };
 $('btn-scanset').onclick=()=>{ const fs=$('scanlist').value.split(/\s+/).map(parseFreq).filter(x=>x); send({cmd:'scan_set', freqs:fs}); };
-// as many as the host's list holds (scan_max)
-$('btn-scanbm').onclick=()=>{ $('scanlist').value=bmFiltered().slice(0,trk.scan_max||50).map(b=>fmtMHz(b.freq)+'M').join('\n'); };
+// as many as the host's list holds (scan_max); before the first status, all of them: Set leaves out and reports any past it
+$('btn-scanbm').onclick=()=>{ $('scanlist').value=bmFiltered().slice(0,trk.scan_max).map(b=>fmtMHz(b.freq)+'M').join('\n'); };
 
 // auto
 $('tg-autotune').onclick=()=>{ const on=!$('tg-autotune').classList.contains('on'); send({cmd:'auto_tune', enable:on}); reflect('tg-autotune', on); };
