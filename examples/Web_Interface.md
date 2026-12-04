@@ -244,6 +244,16 @@ in the site from the channel's link control (system, RFSS, site, control
 channel, and the WACN when the channel sends it); the control channel's
 frequency shows once its channel plan is known.
 
+**Map** — the Map button opens the radio map: the radios that sent a position
+(GPS, LRRP), on OpenStreetMap's streets or, with *Satellite*, on Esri's World
+Imagery. Radios on air pulse and, with *Follow on air*, come into view; *Fit
+all* zooms to every located radio. Close in, where Esri has no imagery at that
+zoom level, the map enlarges the closest level it has. The layer is kept on
+the host with the scans' settings, in `web_settings.json`. The tiles come
+straight from openstreetmap.org or arcgisonline.com to the browser, so those
+servers see which area is shown; offline the radios still show on a dark
+background with the scale bar.
+
 **RF** — RTL gain / PPM / sample volume / bandwidth / sample rate, the RMS
 squelch, and the RIGCTL SetMod bandwidth. The squelch gates NXDN, dPMR and M17
 sync, the analog monitor, the band scan and the bookmark scan. **Auto floor**, on by default with an RTL-SDR,

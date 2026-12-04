@@ -430,6 +430,7 @@ canvas{display:block;width:100%}
 .mapview .tile{position:absolute;left:0;top:0;width:256px;height:256px;transform-origin:0 0;
   filter:invert(1) hue-rotate(180deg) saturate(.3) brightness(.82) contrast(.95)}
 .mapview .tile.miss{visibility:hidden}
+.mapview.sat .tile{filter:brightness(.85)}
 .marks{position:absolute;inset:0;pointer-events:none}
 .mk{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;white-space:nowrap}
 .mk i{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;background:#6c726b;border:1px solid #0b0c0b}
@@ -443,8 +444,9 @@ canvas{display:block;width:100%}
 .mk.focus i{left:-9px;top:-9px;width:18px;height:18px;background:none;border:2px solid var(--link)}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(79,224,141,.8)}100%{box-shadow:0 0 0 16px rgba(79,224,141,0)}}
 @keyframes flash{50%{box-shadow:0 0 0 6px rgba(108,184,255,.85)}}
-.mapattr{position:absolute;right:4px;bottom:2px;font-size:11px;color:#a3a99f;background:rgba(15,16,15,.7);padding:0 4px;border-radius:3px}
+.mapattr{position:absolute;right:4px;bottom:2px;max-width:calc(83.3% - 28px);font-size:11px;color:#a3a99f;background:rgba(15,16,15,.7);padding:0 4px;border-radius:3px}
 .mapattr a{color:#a3a99f}
+.mapview .a-sat,.mapview.sat .a-map{display:none} .mapview.sat .a-sat{display:inline}
 .mapscale{position:absolute;left:8px;bottom:6px;font-size:11px;color:#d6dad2;border:2px solid #d6dad2;border-top:none;padding:0 3px;height:8px;line-height:0;text-shadow:0 0 2px #000}
 .mapempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--silk-3);pointer-events:none;text-align:center;padding:20px}
 .mapside{border-left:1px solid var(--plate-edge);overflow:auto;padding:10px 12px;font-size:13.5px}
@@ -476,6 +478,7 @@ canvas{display:block;width:100%}
   #btn-map{width:32px;padding:0}
   #btn-map .nar{display:none}
   .segctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%}
+  .maphd .segctl{display:inline-flex;width:auto}
   .lamps{flex-wrap:wrap}
   #st-bs.vh{display:none}
   .wrap{padding:10px 10px 24px;gap:10px}
@@ -1030,6 +1033,9 @@ canvas{display:block;width:100%}
       <b id="map-title">Radio map</b>
       <span id="map-onair" class="badge">Nobody on air</span>
       <span class="sp"></span>
+      <div class="segctl" id="map-layer" role="group" aria-label="Map layer">
+        <button class="chip on" data-k="map" aria-pressed="true" title="Streets from OpenStreetMap">Map</button><button class="chip" data-k="sat" aria-pressed="false" title="Aerial imagery from Esri">Satellite</button>
+      </div>
       <button class="tgl sm on" id="map-follow" title="Show radios as they go on air">Follow on air</button>
       <button class="sm" id="map-fit" title="Zoom to fit every located radio"><svg class="i" aria-hidden="true"><use href="#i-fit"/></svg>Fit all</button>
       <button class="sm icon" id="map-zin" title="Zoom in" aria-label="Zoom in"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
@@ -1042,7 +1048,7 @@ canvas{display:block;width:100%}
       <div class="marks" id="mapmarks"></div>
       <div class="mapempty hidden" id="mapempty">No positions yet. Radios appear here once they send GPS.</div>
       <div class="mapscale" id="mapscale"></div>
-      <div class="mapattr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</div>
+      <div class="mapattr"><span class="a-map">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</span><span class="a-sat">Powered by <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a> · Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community</span></div>
     </div>
     <div class="mapside" id="mapside"></div>
   </div>

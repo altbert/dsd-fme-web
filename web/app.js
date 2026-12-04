@@ -1067,11 +1067,46 @@ $('tk-hang').onchange=()=>{ const v=+$('tk-hang').value; if (v >= 0) send({cmd:'
 setInterval(()=>{ if (!$('card-trk').classList.contains('hidden')) renderTalkgroups(); }, 1000);
 
 //---------------------------------------------------------------- map (modal)
-// OpenStreetMap tiles when the browser is online; offline the dots still sit right on a dark
-// background with a scale bar. Radios on air pulse red and come into view, data makes a radio flash.
+// OpenStreetMap or Esri's satellite tiles when the browser is online; offline the dots still sit right
+// on a dark background with a scale bar. Radios on air pulse red and come into view, data makes a radio flash.
 // z can be fractional (pinch, wheel): tiles come from the nearest whole zoom level, scaled
-const MAP = {open:false, z:13, lat:0, lon:0, tiles:new Map(), fitted:false, focus:null, sel:null, follow:true, air:new Set(), drag:null, pinch:null, back:null, raf:0};
+const MAP = {open:false, z:13, lat:0, lon:0, tiles:new Map(), fitted:false, focus:null, sel:null, follow:true, air:new Set(), drag:null, pinch:null, back:null, raf:0, layer:'map'};
 const TS = 256;
+const LAYERS = { // tile URLs by layer (Esri's go z/y/x)
+  map: (z, x, y)=>'https://tile.openstreetmap.org/'+z+'/'+x+'/'+y+'.png',
+  sat: (z, x, y)=>'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/'+z+'/'+y+'/'+x,
+};
+// where Esri has no imagery at a zoom level it sends a grey "Map data not yet available" tile (not an
+// error): those are drawn from the level above instead, enlarged, up to 6 levels up
+const satCv = document.createElement('canvas'); satCv.width = satCv.height = TS;
+const satCx = satCv.getContext('2d', {willReadFrequently:true});
+function satEmpty(img){
+  try {
+    satCx.drawImage(img, 0, 0, TS, TS);
+    const d=satCx.getImageData(0, 0, TS, TS).data;
+    for (const [x, y] of [[2,2],[128,2],[253,2],[2,128],[253,128],[2,253],[128,253],[253,253],[40,40],[215,215]]){
+      const i=(y*TS+x)*4;
+      if (Math.abs(d[i]-204)>4 || Math.abs(d[i+1]-204)>4 || Math.abs(d[i+2]-204)>4) return false;
+    }
+    return true;
+  } catch(e){ return false; }
+}
+function satLoaded(img, tz, x, y){
+  if (!satEmpty(img)){ img.classList.remove('miss'); return; }
+  const up=(+img.dataset.up||0)+1, s=2**up;
+  if (up>6 || tz-up<0) return; // stays hidden
+  const sx=x%s, sy=y%s, pc=v=>(v/s*100)+'%';
+  img.dataset.up=up; img.dataset.sx=sx; img.dataset.sy=sy;
+  img.style.clipPath='inset('+pc(sy)+' '+pc(s-1-sx)+' '+pc(s-1-sy)+' '+pc(sx)+')'; // the part of the bigger tile that is this one
+  img.src=LAYERS.sat(tz-up, x>>up, y>>up);
+  mapDrawSoon();
+}
+function mapLayer(k){
+  if (!(k in LAYERS)) k='map';
+  for (const c of $('map-layer').children){ c.classList.toggle('on', c.dataset.k===k); c.setAttribute('aria-pressed', c.dataset.k===k); }
+  if (k===MAP.layer) return;
+  MAP.layer=k; $('mapview').classList.toggle('sat', k==='sat'); mapDraw();
+}
 function mpx(lon, z){ return (lon+180)/360*TS*2**z; }
 function mpy(lat, z){ const s=Math.sin(Math.max(-85.05, Math.min(85.05, lat))*Math.PI/180); return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*TS*2**z; }
 function mlon(x, z){ return x/(TS*2**z)*360-180; }
@@ -1119,18 +1154,24 @@ function mapDraw(){
   if (!MAP.drag && !MAP.pinch) mapFollow(w, h);
   const z=MAP.z, tz=Math.round(z), n=2**tz, ts=TS*2**(z-tz), x0=mpx(MAP.lon,z)-w/2, y0=mpy(MAP.lat,z)-h/2, keep=new Set();
   for (let tx=Math.floor(x0/ts); tx*ts<x0+w; tx++) for (let ty=Math.max(0, Math.floor(y0/ts)); ty*ts<y0+h && ty<n; ty++){
-    const key=tz+'/'+tx+'/'+ty; keep.add(key);
+    const key=MAP.layer+'/'+tz+'/'+tx+'/'+ty; keep.add(key);
     let img=MAP.tiles.get(key);
     if (!img){
+      const x=((tx%n)+n)%n;
       img=document.createElement('img'); img.className='tile'; img.alt=''; img.draggable=false;
       img.onerror=()=>img.classList.add('miss');
-      img.src='https://tile.openstreetmap.org/'+tz+'/'+(((tx%n)+n)%n)+'/'+ty+'.png';
+      // satellite tiles stay hidden until they are known not to be the grey one (read back, so with CORS)
+      if (MAP.layer==='sat'){ img.classList.add('miss'); img.crossOrigin='anonymous'; img.onload=()=>satLoaded(img, tz, x, ty); }
+      img.src=LAYERS[MAP.layer](tz, x, ty);
       $('maptiles').appendChild(img); MAP.tiles.set(key, img);
     }
     // edges rounded on their own so scaled tiles meet without seams
-    const l=Math.round(tx*ts-x0), t=Math.round(ty*ts-y0);
-    img.style.transform='translate('+l+'px,'+t+'px)';
-    img.style.width=(Math.round((tx+1)*ts-x0)-l)+'px'; img.style.height=(Math.round((ty+1)*ts-y0)-t)+'px';
+    const l=Math.round(tx*ts-x0), t=Math.round(ty*ts-y0), tw=Math.round((tx+1)*ts-x0)-l, th=Math.round((ty+1)*ts-y0)-t;
+    // drawn from a level up: the bigger tile, moved so that this tile's part lands here
+    const up=+img.dataset.up||0;
+    img.style.transform=!up ? 'translate('+l+'px,'+t+'px)' :
+      'translate('+(l-img.dataset.sx*tw)+'px,'+(t-img.dataset.sy*th)+'px) scale('+2**up+')';
+    img.style.width=tw+'px'; img.style.height=th+'px';
   }
   for (const [k, img] of MAP.tiles) if (!keep.has(k)){ img.remove(); MAP.tiles.delete(k); }
   const now=Date.now()/1000, pts=[];
@@ -1202,6 +1243,11 @@ $('mapdlg').addEventListener('click', e=>{ if (e.target===$('mapdlg')) mapClose(
 document.addEventListener('keydown', e=>{ if (e.key==='Escape' && MAP.open){ e.preventDefault(); mapClose(); } });
 $('map-fit').onclick=()=>{ MAP.focus=null; mapFit(); mapDraw(); };
 $('map-follow').onclick=()=>{ MAP.follow=!MAP.follow; reflect('map-follow', MAP.follow); };
+// the layer is kept on the host with the other settings, so every page shows the same one
+$('map-layer').addEventListener('click', e=>{
+  const c=e.target.closest('.chip'); if (!c || c.dataset.k===MAP.layer) return;
+  mapLayer(c.dataset.k); send({cmd:'settings_set', map:{layer:c.dataset.k}});
+});
 // the buttons step to the next whole zoom level, where tiles are sharpest
 $('map-zin').onclick=()=>mapZoom(Math.floor(MAP.z+1e-6)+1-MAP.z);
 $('map-zout').onclick=()=>mapZoom(Math.ceil(MAP.z-1e-6)-1-MAP.z);
@@ -1632,6 +1678,7 @@ function settingsSet(m){
   const fm = m.wfm || {};
   reflect('tg-wfmst', fm.stereo !== false);
   if (fm.deemph != null && idle('wfm-de')) $('wfm-de').value = String(fm.deemph);
+  mapLayer((m.map || {}).layer);
 }
 function settingsMigrate(m){
   let bs = null, sc = null;

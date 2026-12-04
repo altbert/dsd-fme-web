@@ -2,11 +2,12 @@
  * dsd_web_settings.c
  * Settings the web page keeps on the DSD-FME host
  *
- * The band scan's and the bookmark scan's settings, and broadcast FM's, live
- * here instead of in each browser, so every browser shows the same ones and
- * they survive a restart: in web_settings.json, next to the bookmark file. Only
- * touched on the decoder thread (from web_poll), like the bookmarks; a change is
- * written straight back to disk and sent to every connected page.
+ * The band scan's and the bookmark scan's settings, broadcast FM's and the
+ * map's layer live here instead of in each browser, so every browser shows the
+ * same ones and they survive a restart: in web_settings.json, next to the
+ * bookmark file. Only touched on the decoder thread (from web_poll), like the
+ * bookmarks; a change is written straight back to disk and sent to every
+ * connected page.
  *-----------------------------------------------------------------------------*/
 
 #include "dsd_web.h"
@@ -28,6 +29,7 @@ static struct
   double hang;                //bookmark scan: s it listens after a bookmark goes quiet
   int wfm_stereo;             //broadcast FM: decode stereo when the pilot is there
   int wfm_deemph;             //...de-emphasis in us (50 most of the world, 75 the Americas), 0 off
+  char map_layer[4];          //radio map: "map" (OpenStreetMap) or "sat" (Esri World Imagery)
 } S;
 
 //at most n-1 bytes, without cutting a UTF-8 sequence; control characters become spaces (newlines stay
@@ -60,10 +62,11 @@ static void defaults (void)
   S.hang = 2;
   S.wfm_stereo = 1;
   S.wfm_deemph = 50;
+  snprintf (S.map_layer, sizeof(S.map_layer), "map");
   wfm_configure (S.wfm_stereo, S.wfm_deemph);
 }
 
-//take what an object holds of band_scan and bookmark_scan, leaving the rest as it is
+//take what an object holds of band_scan, bookmark_scan, wfm and map, leaving the rest as it is
 static void take (jv * o)
 {
   jv * b = jv_get (o, "band_scan");
@@ -103,6 +106,12 @@ static void take (jv * o)
     }
     wfm_configure (S.wfm_stereo, S.wfm_deemph); //the demodulator takes it at once
   }
+  jv * mp = jv_get (o, "map");
+  if (mp && mp->t == JV_OBJ && jv_has (mp, "layer"))
+  {
+    const char * k = jv_str (mp, "layer", "");
+    if (!strcmp (k, "map") || !strcmp (k, "sat")) snprintf (S.map_layer, sizeof(S.map_layer), "%s", k);
+  }
 }
 
 static void put (jb * b)
@@ -122,6 +131,9 @@ static void put (jb * b)
   jb_obj (b, "wfm");
   jb_bool (b, "stereo", S.wfm_stereo);
   jb_int (b, "deemph", S.wfm_deemph);
+  jb_obj_end (b);
+  jb_obj (b, "map");
+  jb_str (b, "layer", S.map_layer);
   jb_obj_end (b);
 }
 

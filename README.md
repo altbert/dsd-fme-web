@@ -18,7 +18,7 @@ dsd-fme -i rtl --web 8080      # then open http://localhost:8080/
 - **Broadcast FM in stereo**: FM radio stations play in the browser, demodulated from the RTL-SDR's IQ with their 19 kHz stereo pilot and 50 or 75 µs de-emphasis, and their RDS (station name, radio text, programme type, clock, other frequencies) shows in the Decode card.
 - **Receiver panel**: 7-segment frequency and TG/SRC readouts, per-slot call info (talker alias from DMR, NXDN and P25, GPS, last data) and the site/system picture.
 - **Activity log**: calls, decoded packet data (LRRP, ARS, text messages, P25 packet data…) and signalling, with filters. Analog FM transmissions show up too, with their CTCSS tone or DCS code and the DTMF ANI radios send at key-up.
-- **Radios and map**: every radio heard, positions on an OpenStreetMap map, radios on air pulse.
+- **Radios and map**: every radio heard, positions on an OpenStreetMap or satellite map, radios on air pulse.
 - **Trunking card**: follows P25 calls from the control channel, with skip, hold, block and a follow key per talkgroup.
 - **Bookmarks, keys, audio and recordings**: bookmarks with groups and a scan that stops on the active ones, each with its own decoder; key entry (plus auto-find for DMR Basic Privacy), decoded audio in the browser, per-call WAV downloads.
 - **Works on phones.**
