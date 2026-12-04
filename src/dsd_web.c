@@ -2071,7 +2071,7 @@ static void set_key (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
   else if (!strcmp (type, "retevis"))    { retevis_rc2_keystream_creation (state, buf); }
   else if (!strcmp (type, "baofeng"))    { baofeng_ap_pc5_keystream_creation (state, buf); }
   else if (!strcmp (type, "anytone"))    { anytone_bp_keystream_creation (state, buf); }
-  else if (!strcmp (type, "kenwood"))    { ken_dmr_scrambler_keystream_creation (state, buf); }
+  else if (!strcmp (type, "kenwood"))    { ken_dmr_scrambler_keystream_forced (state, buf); } //-9
   else if (!strcmp (type, "straight"))   { straight_mod_xor_keystream_creation (state, buf); }
   else if (!strcmp (type, "auctus"))     { auctus_keystream_creation (state, buf); }
   else if (!strcmp (type, "vertex"))     { vertex_keystream_setup (state, buf); state->keyloader = 0; }
