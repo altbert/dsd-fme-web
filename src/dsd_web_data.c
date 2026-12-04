@@ -2321,10 +2321,12 @@ static void ch_label (char * out, size_t n, dsd_state * state, int ch)
   else snprintf (out, n, "ch %04X", ch);
 }
 
-static void svc_text (char * out, size_t n, int svc)
+//a grant's service options; a data channel grant (kind 2) has data service options, whose low four
+//bits are the NSAPI instead of a priority
+static void svc_text (char * out, size_t n, int kind, int svc)
 {
-  snprintf (out, n, "%s%s%s, priority %d", svc & 0x80 ? "emergency, " : "", svc & 0x40 ? "encrypted, " : "",
-            svc & 0x10 ? "packet" : "circuit", svc & 7);
+  snprintf (out, n, "%s%s%s, %s %d", svc & 0x80 ? "emergency, " : "", svc & 0x40 ? "encrypted, " : "",
+            svc & 0x10 ? "packet" : "circuit", kind == 2 ? "NSAPI" : "priority", kind == 2 ? svc & 0xF : svc & 7);
 }
 
 //----------------------------------------------------------------------------
@@ -2465,7 +2467,7 @@ static void grant_label (grant_track * g)
   jb_reset (&a->f);
   act_kv (a, "Channel", "%s", ch);
   char sv[96];
-  svc_text (sv, sizeof(sv), g->svc);
+  svc_text (sv, sizeof(sv), g->kind, g->svc);
   act_kv (a, "Service options", "%s", sv);
   if (A.p25_wacn) act_kv (a, "System", "WACN %05llX, SYS %03X, RFSS %d, site %d", A.p25_wacn, A.p25_sysid, A.p25_rfss, A.p25_site);
   if (a->trk == 1) act_kv (a, "Trunking", "followed to %s", ch);
@@ -2698,7 +2700,9 @@ static void p25_osp (dsd_state * state, int op, const uint8_t * b)
     case 0x04: case 0x06: p25_grant (1, (int)be16 (b), be24 (b + 2), be24 (b + 5), 0, 0); break;
     case 0x05: p25_sig ("Call request", be24 (b + 5), be24 (b + 2), 1, "Private call request (answer awaited)"); break;
     case 0x08: case 0x09: p25_grant (3, (int)be16 (b + 1), be24 (b + 5), -1, b[0], 1); break;
-    case 0x14: p25_grant (2, (int)be16 (b + 1), be24 (b + 5), -1, 0, 0); break;
+    //SNDCP Data Channel Grant: DSO, CHAN-T, CHAN-R, target. The DSO's encrypted bit counts for trunking
+    //since upstream 6bd50b5, as a voice grant's does
+    case 0x14: p25_grant (2, (int)be16 (b + 1), be24 (b + 5), -1, b[0], 1); break;
     case 0x15: p25_sig ("Data page", -1, be24 (b + 5), 1, "The system has packet data waiting for radio %u", be24 (b + 5)); break;
     case 0x16: //SNDCP Data Channel Announcement: DSO, AA (bit 7) and RA (bit 6), CHAN-T, CHAN-R, DAC
     {
