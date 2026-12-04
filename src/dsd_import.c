@@ -135,7 +135,6 @@ int csvChanImport(dsd_opts * opts, dsd_state * state) //channel map import
 
   long int chan_number = -1;
   const long int chan_max = (long int)(sizeof(state->trunk_chan_map) / sizeof(state->trunk_chan_map[0]));
-  const int lcn_max = (int)(sizeof(state->trunk_lcn_freq) / sizeof(state->trunk_lcn_freq[0]));
 
   while (fgets(buffer, BSIZE, fp)) {
     field_count = 0;
@@ -143,7 +142,8 @@ int csvChanImport(dsd_opts * opts, dsd_state * state) //channel map import
     if (row_count == 1)
       continue; //don't want labels
     char * field = strtok(buffer, ","); //seperate by comma
-    while (field) {
+    while (field)
+    {
 
       if (field_count == 0)
       {
@@ -155,26 +155,29 @@ int csvChanImport(dsd_opts * opts, dsd_state * state) //channel map import
       if (field_count == 1 && chan_number >= 0 && chan_number < chan_max)
       {
         sscanf (field, "%ld", &state->trunk_chan_map[chan_number]);
-        //adding this should be compatible with EDACS, test and obsolete the LCN Import function if desired
-        //(trunk_lcn_freq only has room for 26, more would overwrite the start of trunk_chan_map)
-        if (state->lcn_freq_count < lcn_max)
+        
+        if (state->lcn_freq_count < LCN_MAX)
         {
           sscanf (field, "%ld", &state->trunk_lcn_freq[state->lcn_freq_count]);
           state->lcn_freq_count++; //keep tally of number of Frequencies imported
         }
+
       }
 
       field = strtok(NULL, ",");
       field_count++;
     }
+
     if (chan_number >= 0 && chan_number < chan_max)
       fprintf (stderr, "Channel [%05ld] [%09ld]", chan_number, state->trunk_chan_map[chan_number]);
     else fprintf (stderr, "Channel row %d skipped (no valid channel number)", row_count);
     fprintf (stderr, "\n");
 
   }
+
   fclose(fp);
   return 0;
+
 }
 
 //Decimal Variant of Key Import

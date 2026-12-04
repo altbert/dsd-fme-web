@@ -57,20 +57,24 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
   target = (uint32_t)ConvertBitIntoBytes(&lc_bits[24], 24); //Target or Talk Group
   source = (uint32_t)ConvertBitIntoBytes(&lc_bits[48], 24);
 
-  //Kenwood w/ Scrambler Application on DMR (disable this if clash with other link control, its obscure)
+  //Kenwood w/ Scrambler Application on DMR
   uint8_t is_kenwood_sc = 0;
   if (*IrrecoverableErrors == 0 && CRCCorrect == 1 && pf == 1 && fid == 0x20 && (so & 0x40) == 0x40)
   {
     pf = 0; //turn off PF flag
-    fid = 0; //unclear if this signals FID (or is cipher type for scrambler)
-
-    //NOTE: bit counter reset is handled after vc6 voice now
+    fid = 0; //Set to normal FID for Group or Private Call Decoding
 
     is_kenwood_sc = 1;
 
     //if forcing a keystream, flip the encryption bit for this to unmute
     if (state->ken_sc == 1)
       so ^= 0x40;
+    else
+    {
+      if (slot == 0)
+        state->payload_algid = 0x20;
+      else state->payload_algidR = 0x20;
+    }
   }
 
   //Kirisun
@@ -1110,6 +1114,7 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
 
   //just going to decode the Short LC with all potential parameters known
   uint8_t slco = (uint8_t)ConvertBitIntoBytes(&slco_bits[0], 4);
+  uint8_t  fid = (uint8_t)ConvertBitIntoBytes(&slco_bits[4], 8);
   uint8_t model = (uint8_t)ConvertBitIntoBytes(&slco_bits[4], 2);
   uint16_t netsite = (uint16_t)ConvertBitIntoBytes(&slco_bits[6], 12);
   uint8_t reg = slco_bits[18]; //registration required/not required or normalchanneltype/composite cch
@@ -1308,69 +1313,94 @@ void dmr_slco (dsd_opts * opts, dsd_state * state, uint8_t slco_bits[])
   else if (slco == 0xE)
   {
     uint32_t update_tgt = (uint32_t)ConvertBitIntoBytes(&slco_bits[4], 24);
-    fprintf (stderr, " SLCO Cap Max Activity Update; TGT: %d;", update_tgt);
+    fprintf (stderr, " SLCO Capacity Max Activity Update; TGT: %d;", update_tgt);
+
+    //TODO: Set this here, or not
+    opts->dmr_dmrla_is_set = 1;
+    opts->dmr_dmrla_n = 0;
   }
 
   else if (slco == 0xF) //This opcode has also been observed on Cap Max Payload Channels
   {
-    fprintf (stderr, " SLCO Capacity Plus Site: %d - Rest LSN: %d - RS: %02X", capsite, restchannel, cap_reserved);
 
-    //extra handling for TG hold while trunking enabled
-    if (state->tg_hold != 0 && opts->p25_trunk == 1) //logic seems to be fixed now for new rest lsn logic and other considerations
+    if (fid == 0x10) //small chance this could trigger on Capacity Max if it also carries and has a LPCN 0x10X value
     {
-      //debug
-      // fprintf (stderr, " TG HOLD Both Slots Busy Check; ");
+      fprintf (stderr, " SLCO Capacity Plus Site: %d - Rest LSN: %d - RS: %02X", capsite, restchannel, cap_reserved);
 
-      //if both slots have some cobination of vlc, pi, voice, or tlc
-      int busy = 0;
-      if ( (state->dmrburstL == 16 || state->dmrburstL == 0 || state->dmrburstL == 1 || state->dmrburstL == 2) &&
-           (state->dmrburstR == 16 || state->dmrburstR == 0 || state->dmrburstR == 1 || state->dmrburstR == 2)) busy = 1;
-      if (busy)
+      //extra handling for TG hold while trunking enabled
+      if (state->tg_hold != 0 && opts->p25_trunk == 1) //logic seems to be fixed now for new rest lsn logic and other considerations
       {
-
         //debug
-        // fprintf (stderr, " Busy; ");
+        // fprintf (stderr, " TG HOLD Both Slots Busy Check; ");
 
-        //but nether is the TG on hold
-        if ( (state->tg_hold != state->lasttg) && (state->tg_hold != state->lasttgR) )
+        //if both slots have some cobination of vlc, pi, voice, or tlc
+        int busy = 0;
+        if ( (state->dmrburstL == 16 || state->dmrburstL == 0 || state->dmrburstL == 1 || state->dmrburstL == 2) &&
+            (state->dmrburstR == 16 || state->dmrburstR == 0 || state->dmrburstR == 1 || state->dmrburstR == 2)) busy = 1;
+        if (busy)
         {
+
           //debug
-          // fprintf (stderr, " Neither Slot is TG on Hold; ");
+          // fprintf (stderr, " Busy; ");
 
-          //assign to cc freq if available -- move to right before needed for new logic on rest lsn
-          if (state->trunk_chan_map[restchannel] != 0)
+          //but nether is the TG on hold
+          if ( (state->tg_hold != state->lasttg) && (state->tg_hold != state->lasttgR) )
           {
-            state->p25_cc_freq = state->trunk_chan_map[restchannel];
-          }
+            //debug
+            // fprintf (stderr, " Neither Slot is TG on Hold; ");
 
-          //tune to the current rest channel so we can observe its channel status csbks for the TG on hold
-          if (state->p25_cc_freq != 0)
-          {
-            //RIGCTL
-            if (opts->use_rigctl == 1)
+            //assign to cc freq if available -- move to right before needed for new logic on rest lsn
+            if (state->trunk_chan_map[restchannel] != 0)
             {
-              if (opts->setmod_bw != 0 ) SetModulation(opts->rigctl_sockfd, opts->setmod_bw);
-              SetFreq(opts->rigctl_sockfd, state->p25_cc_freq);
-              state->p25_vc_freq[0] = state->p25_vc_freq[1] = 0;
-              opts->p25_is_tuned = 0;
-              state->last_cc_sync_time = time(NULL);
-              dmr_reset_blocks (opts, state); //reset all block gathering since we are tuning away
+              state->p25_cc_freq = state->trunk_chan_map[restchannel];
             }
 
-            //rtl
-            else if (opts->audio_in_type == 3)
+            //tune to the current rest channel so we can observe its channel status csbks for the TG on hold
+            if (state->p25_cc_freq != 0)
             {
-              #ifdef USE_RTLSDR
-              rtl_dev_tune (opts, state->p25_cc_freq);
-              state->p25_vc_freq[0] = state->p25_vc_freq[1] = 0;
-              opts->p25_is_tuned = 0;
-              state->last_cc_sync_time = time(NULL);
-              dmr_reset_blocks (opts, state); //reset all block gathering since we are tuning away
-              #endif
+              //RIGCTL
+              if (opts->use_rigctl == 1)
+              {
+                if (opts->setmod_bw != 0 ) SetModulation(opts->rigctl_sockfd, opts->setmod_bw);
+                SetFreq(opts->rigctl_sockfd, state->p25_cc_freq);
+                state->p25_vc_freq[0] = state->p25_vc_freq[1] = 0;
+                opts->p25_is_tuned = 0;
+                state->last_cc_sync_time = time(NULL);
+                dmr_reset_blocks (opts, state); //reset all block gathering since we are tuning away
+              }
+
+              //rtl
+              else if (opts->audio_in_type == 3)
+              {
+                #ifdef USE_RTLSDR
+                rtl_dev_tune (opts, state->p25_cc_freq);
+                state->p25_vc_freq[0] = state->p25_vc_freq[1] = 0;
+                opts->p25_is_tuned = 0;
+                state->last_cc_sync_time = time(NULL);
+                dmr_reset_blocks (opts, state); //reset all block gathering since we are tuning away
+                #endif
+              }
             }
           }
         }
       }
+
+    }
+
+    //cap max current channel and slot assignment, seems to be a continuation of the SLCO 0xE
+    //activity update slow link control that has the full value of the target in it
+    else 
+    {
+      uint16_t capmax_channel = (uint16_t)ConvertBitIntoBytes(&slco_bits[4], 12);
+      uint8_t capmax_slot = slco_bits[16] + 1;
+      uint16_t capmax_other = (uint16_t)ConvertBitIntoBytes(&slco_bits[17], 11);
+      fprintf (stderr, " SLCO Capacity Max Activity Update LPCN: %d; Slot: %d; ", capmax_channel, capmax_slot);
+      if (capmax_other != 0)
+        fprintf (stderr, " ??: %d;", capmax_other);
+
+      //TODO: Set this here, or not
+      opts->dmr_dmrla_is_set = 1;
+      opts->dmr_dmrla_n = 0;
     }
 
   }

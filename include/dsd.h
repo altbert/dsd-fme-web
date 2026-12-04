@@ -890,7 +890,8 @@ typedef struct
   #define EDACS_IS_FLEET_CALL   0x200
 
   //trunking group and lcn freq list
-  long int trunk_lcn_freq[50];
+  #define LCN_MAX 200
+  long int trunk_lcn_freq[LCN_MAX];
   long int trunk_chan_map[0xFFFF]; //NXDN - 10 bit; P25 - 16 bit; DMR up to 12 bit (standard TIII)
   groupinfo * group_array;
   unsigned int group_tally; //tally number of groups imported from CSV file for referencing later
@@ -1693,7 +1694,8 @@ void tyt16_ambe2_codeword_keystream(dsd_state * state, char ambe_fr[4][24], int 
 void tyt_ep_aes_keystream_creation(dsd_state * state, char * input);
 void tyt_ap_pc4_keystream_creation(dsd_state * state, char * input);
 void retevis_rc2_keystream_creation(dsd_state *state, char *input);
-void ken_dmr_scrambler_keystream_creation(dsd_state * state, char * input);
+void ken_dmr_scrambler_keystream_forced(dsd_state * state, char * input);
+void ken_dmr_scrambler_keystream_creation(dsd_state * state, unsigned long long int key);
 void anytone_bp_keystream_creation(dsd_state * state, char * input);
 void baofeng_ap_pc5_keystream_creation(dsd_state *state, char *input);
 void csi72_ambe2_codeword_keystream(dsd_state * state, char ambe_fr[4][24]);
@@ -1718,6 +1720,7 @@ void hytera_enhanced_alg_refresh(dsd_state * state);
 uint32_t ras_mac_calculator(dsd_state * state, uint8_t * input, int input_len, int type);
 void ras_effective_key_creation(dsd_state * state, char * input);
 void ras_permute_order(uint32_t seed, int * order);
+void capmax_ras_check(dsd_state * state, uint8_t * input);
 
 //Hytera OTA Encryption
 void hytera_ota_keystream_setup(dsd_state * state, char * input);

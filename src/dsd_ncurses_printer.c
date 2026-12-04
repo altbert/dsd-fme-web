@@ -920,11 +920,11 @@ ncursesPrinter (dsd_opts * opts, dsd_state * state)
       }
       else if (state->p25_cc_freq != 0)
       {
-        printw ("Freq: %.06lf MHz", (double)state->p25_cc_freq/1000000);
+        printw ("Freq: %.06lf MHz ", (double)state->p25_cc_freq/1000000);
       }
 
       if (state->dmr_is_ras == 1)
-        printw ("{RAS}");
+        printw ("{RAS} ");
 
     }
     else if (lls == 32 || lls == 33 || lls == 34)
@@ -1070,6 +1070,13 @@ ncursesPrinter (dsd_opts * opts, dsd_state * state)
       attron(COLOR_PAIR(1));
       printw("RC4 ");
       if (state->R != 0) { printw("Key: %010llX ", state->R); }
+      attron(COLOR_PAIR(3));
+    }
+    if (state->payload_algid == 0x20)
+    {
+      attron(COLOR_PAIR(1));
+      printw("Kenwood Scrambler ");
+      if (state->R != 0) { printw("Key: %05lld ", state->R); }
       attron(COLOR_PAIR(3));
     }
     if (state->payload_algid == 0x81 || state->payload_algid == 0x22)
@@ -1259,6 +1266,13 @@ ncursesPrinter (dsd_opts * opts, dsd_state * state)
         attron(COLOR_PAIR(1));
         printw("RC4 ");
         if (state->RR != 0) { printw("Key: %010llX ", state->RR); }
+        attron(COLOR_PAIR(3));
+      }
+      if (state->payload_algidR == 0x20)
+      {
+        attron(COLOR_PAIR(1));
+        printw("Kenwood Scrambler ");
+        if (state->RR != 0) { printw("Key: %05lld ", state->RR); }
         attron(COLOR_PAIR(3));
       }
       if (state->payload_algidR == 0x81 || state->payload_algidR == 0x22)
