@@ -136,7 +136,7 @@ Upstream's feature switches, as `-D<name>=ON` or `OFF`:
 | `BIG5`, `SJIS`, `UTF16` | OFF | NXDN aliases in that character set as well; set `-DASCII=OFF` with it |
 | `TYPEC` | ON | NXDN Type-C and conventional |
 | `TYPED` | ON | NXDN Type-D (IDAS) |
-| `DCR` | ON | Japanese DCR, an NXDN variant |
+| `DCR` | OFF | Japanese DCR, an NXDN variant; off since upstream 1a15533, as DCR shares a LICH code with NXDN conventional |
 | `NOS` | OFF | the old NXDN sync, both polarities at once |
 | `SID` | OFF | P25 Phase 1 LSD / Soft ID, experimental |
 
