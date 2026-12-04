@@ -115,6 +115,20 @@ cmake --build build -j"$(nproc)"
 The build finds the source files with a wildcard, so CMake only picks up new ones when it runs
 again. Upstream merges add files now and then, so run `cmake -B build` after every pull.
 
+Running it again leaves the [options](#build-types-and-options) as they were: a build directory
+keeps the values it was first configured with, so when upstream changes a default, an existing
+build directory doesn't follow. Upstream 1a15533 turned `DCR` off by default. Built in, DCR takes
+NXDN's LICH code 0x48 for itself, so the FACCH2 (control) frames NXDN conventional radios send
+with that code read as DCR and don't decode. A build directory configured before then still has
+DCR on; turn it off with:
+
+```
+cmake -B build -DDCR=OFF
+cmake --build build -j"$(nproc)"
+```
+
+`cmake -N -L build` lists the values a build directory uses.
+
 ## Build types and options
 
 | Configure with | Flags | |
@@ -136,7 +150,7 @@ Upstream's feature switches, as `-D<name>=ON` or `OFF`:
 | `BIG5`, `SJIS`, `UTF16` | OFF | NXDN aliases in that character set as well; set `-DASCII=OFF` with it |
 | `TYPEC` | ON | NXDN Type-C and conventional |
 | `TYPED` | ON | NXDN Type-D (IDAS) |
-| `DCR` | OFF | Japanese DCR, an NXDN variant; off since upstream 1a15533, as DCR shares a LICH code with NXDN conventional |
+| `DCR` | OFF | Japanese DCR, an NXDN variant; off since upstream 1a15533, as DCR shares a LICH code with NXDN conventional (see [Updating](#updating)) |
 | `NOS` | OFF | the old NXDN sync, both polarities at once |
 | `SID` | OFF | P25 Phase 1 LSD / Soft ID, experimental |
 
