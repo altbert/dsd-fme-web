@@ -2037,6 +2037,8 @@ static void set_key (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
   }
   else if (!strcmp (type, "scrambler"))  // NXDN / dPMR scrambler (decimal)
   {
+    //slot 1 only, on purpose for now: since upstream 8106952 -R also sets state->RR, which DMR calls
+    //in Kenwood's scrambler (ALG 0x20) use on slot 2. If slot 2 is wanted, set RR = R here as -R does
     state->R = strtoull (buf, NULL, 10);
     if (state->R > 0x7FFF) state->R = 0x7FFF;
     state->keyloader = 0;

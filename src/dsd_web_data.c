@@ -561,6 +561,7 @@ static const char * alg_name (int alg)
   {
     case 0x01: case 0x21: case 0xAA: return "RC4";
     case 0x02: return "Hytera Enhanced";
+    case 0x20: return "Kenwood Scrambler"; //not sent: dmr_flco.c sets it for Kenwood's scrambler link control
     case 0x05: case 0x25: case 0x84: return "AES-256";
     case 0x22: case 0x81: return "DES";
     case 0x24: case 0x85: case 0x89: return "AES-128";
