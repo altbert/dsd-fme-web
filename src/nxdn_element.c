@@ -2952,6 +2952,10 @@ int nxdn_dcall_data(dsd_opts * opts, dsd_state * state, int type, uint8_t * Mess
         pack_bit_array_into_byte_array(state->dmr_pdu_sf[0]+16, text_bytes, text_len);
         utf8_to_text(state, 1, text_len, text_bytes);
 
+        //web activity log: the message's text, ahead of the event below
+        if (opts->web_enable == 1)
+          web_nxdn_text (opts, state, text_bytes, text_len);
+
         uint32_t source = state->dmr_lrrp_source[0];
         uint32_t target = state->dmr_lrrp_target[0];
 

@@ -2254,6 +2254,39 @@ void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int l
 }
 
 //----------------------------------------------------------------------------
+// NXDN text messages (tap in nxdn_element.c): a data call in the 83 00 format, assembled, deciphered
+// when a key was loaded and checked against its CRC. The call's header named the two radios
+//----------------------------------------------------------------------------
+
+void web_nxdn_text (dsd_opts * opts, dsd_state * state, const uint8_t * text, int len)
+{
+  UNUSED(opts);
+  if (!A.inited || !text || len < 0) return;
+  act_item na, * a = &na;
+  act_new (a, "data", sync_name (state->lastsynctype), 0);
+  if (state->dmr_lrrp_source[0]) a->src = state->dmr_lrrp_source[0];
+  if (state->dmr_lrrp_target[0]) a->dst = state->dmr_lrrp_target[0];
+  a->crc = 1;
+  a->rep = 1;
+  act_type (a, "Text");
+  //8-bit text: UTF-8 goes through as it is, other bytes read as Latin-1 (jb_escape); padding drops out
+  char t[700];
+  text8 (t, sizeof(t), text, len);
+  char * s = t;
+  while (*s == ' ') s++;
+  for (size_t k = strlen (s); k > 0 && s[k - 1] == ' '; k--) s[k - 1] = 0;
+  if (s[0])
+  {
+    act_kv (a, "Text", "%s", s);
+    act_sum (a, "\"%s\"", s);
+  }
+  else act_sum (a, "Text message (empty)");
+  if (len > 0) act_hex (a, text, len);
+  //a resent copy updates the item; the decoder's own "TMS SRC" log line, which follows, adds nothing
+  pkt_publish (0, a, fnv32 (2166136261u, text, len));
+}
+
+//----------------------------------------------------------------------------
 // Data events logged by the decoders themselves (watchdog_event_datacall)
 //----------------------------------------------------------------------------
 

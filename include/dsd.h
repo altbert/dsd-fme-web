@@ -1813,6 +1813,7 @@ void web_dmr_pdu (dsd_opts * opts, dsd_state * state, int undecrypted); //the sa
 void web_p25_tsbk (dsd_opts * opts, dsd_state * state, uint8_t * tsbk); //P25 TSBK (12 bytes) that passed its CRC
 void web_p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t * lcw_bits); //P25 link control word (72 bits) without irrecoverable errors
 void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int len, int confirmed, int crc_ok); //P25 packet, header block first, before it is logged
+void web_nxdn_text (dsd_opts * opts, dsd_state * state, const uint8_t * text, int len); //NXDN text message (83 00 data call) that passed its CRC, the text after its 2 byte header
 void web_datacall (dsd_opts * opts, dsd_state * state, int slot, uint32_t src, uint32_t dst, const char * text); //watchdog_event_datacall
 #ifdef __cplusplus
 }
