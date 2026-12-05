@@ -1700,18 +1700,33 @@ static int dec_locn (act_item * a, const char * s)
   return 1;
 }
 
+//Hytera DMR application protocol checksum: the opcode, length and payload bytes summed, inverted, plus 0x33
+static int hyt_hdap_sum_ok (const uint8_t * p, int len)
+{
+  if (len < 7) return 0;
+  int plen = (int)be16 (p + 3);
+  if (5 + plen + 2 > len) return 0;
+  unsigned int s = 0;
+  for (int i = 1; i < 5 + plen; i++) s += p[i];
+  return ((~s + 0x33) & 0xFF) == p[5 + plen];
+}
+
 static void dec_short_data (act_item * a, const uint8_t * p, int len, int ddfmt)
 {
   static const char * fmts[] = { "binary", "BCD", "7-bit text", "ISO 8859-1", "ISO 8859-2", "ISO 8859-3", "ISO 8859-4",
     "ISO 8859-5", "ISO 8859-6", "ISO 8859-7", "ISO 8859-8", "ISO 8859-9", "ISO 8859-10", "ISO 8859-11", "ISO 8859-13",
     "ISO 8859-14", "ISO 8859-15", "ISO 8859-16", "UTF-8", "UTF-16", "UTF-16BE", "UTF-16LE", "UTF-32", "UTF-32BE", "UTF-32LE" };
+  if (ddfmt >= 0) act_kv (a, "Short data", "defined, format %s", ddfmt < 25 ? fmts[ddfmt] : "reserved");
+  else act_kv (a, "Short data", "raw");
+  //Hytera radios send their location and registration messages behind two bytes, the first giving the kind:
+  //1 for the compressed location protocol, 2 for the DMR application protocol (seen with online checks)
+  if (len > 2 && p[0] == 0x01 && dec_hytera_clp (a, p + 2, len - 2)) return;
+  if (len > 2 && p[0] == 0x02 && hyt_hdap_sum_ok (p + 2, len - 2) && dec_hytera_hdap (a, p + 2, len - 2)) return;
   char text[700] = "";
   //the format field is often set for binary payloads, so text has to read like text too
   if (ddfmt >= 0x13 && ddfmt <= 0x14 && text16_pct (p, len, 0) >= 80) text16 (text, sizeof(text), p, len, 0);
   else if (ddfmt == 0x15 && text16_pct (p, len, 1) >= 80) text16 (text, sizeof(text), p, len, 1);
   else if (printable_pct (p, len) >= 80) text8 (text, sizeof(text), p, len);
-  if (ddfmt >= 0) act_kv (a, "Short data", "defined, format %s", ddfmt < 25 ? fmts[ddfmt] : "reserved");
-  else act_kv (a, "Short data", "raw");
   if (text[0])
   {
     act_kv (a, "Text", "%s", text);
