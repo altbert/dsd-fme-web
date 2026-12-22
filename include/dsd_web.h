@@ -258,6 +258,7 @@ int  web_trunk_skip (dsd_opts * opts, dsd_state * state); //block the followed c
 void web_tg_mode (long long id, const char * mode);       //"A" follow / "B" don't follow a talkgroup or radio
 void web_tg_name (long long id, const char * name);
 void web_groups_reset (void);                    //a group CSV import replaced state->group_array
+void web_bandplan_reset (void);                  //a P25 bandplan was imported or dropped
 int  web_p25_cc_list (long long * out, int max); //the site's control channel, then its secondary ones
 
 //----------------------------------------------------------------------------

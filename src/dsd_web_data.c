@@ -2422,6 +2422,7 @@ static const char * trk_reason (int kind, long long id, long long src, int svc, 
   if (kind == 0 && !opts->trunk_tune_group_calls) return "group calls are off";
   if ((kind == 1 || kind == 3) && !opts->trunk_tune_private_calls) return "private calls are off";
   if (kind == 2 && !opts->trunk_tune_data_calls) return "data calls are off";
+  if (kind == 2 && (svc & 0xF) == 0) return "packet data control, no user data"; //NSAPI 0
   if ((svc & 0x40) && !opts->trunk_tune_enc_calls) return "encrypted";
   if (state->tg_hold && state->tg_hold != id)
   {
@@ -2433,7 +2434,7 @@ static const char * trk_reason (int kind, long long id, long long src, int svc, 
   if (!strcmp (m, "B")) return !found ? "not on the follow list" : (skip_of (id) ? "skipped by hand" : "blocked");
   if (!strcmp (m, "DE")) return "encrypted, locked out";
   if (!state->p25_cc_freq) return "control channel not known yet";
-  if (!freq) return "channel plan not heard yet";
+  if (!freq) return state->p25_custom_bandplan ? "not in the imported bandplan" : "channel plan not heard yet";
   if (A.tk_vc) return "busy on another call";
   return NULL;
 }
@@ -2854,8 +2855,8 @@ static void p25_osp (dsd_state * state, int op, const uint8_t * b)
         int off = (b[1] << 6) | (b[2] >> 2);
         offm = ((off >> 13) & 1 ? 1 : -1) * (off & 0x1FFF) * spac * 0.000125;
       }
-      p25_sys_note ("Channel identifier %d: base %.6f MHz, %.2f kHz steps, transmit offset %+.6f MHz%s", id, base / 1e6,
-                    spac * 0.125, offm, op == 0x33 ? ", TDMA" : "");
+      p25_sys_note ("Channel identifier %d: base %.6f MHz, %.2f kHz steps, transmit offset %+.6f MHz%s%s", id, base / 1e6,
+                    spac * 0.125, offm, op == 0x33 ? ", TDMA" : "", state->p25_custom_bandplan ? " (not used: a bandplan is imported)" : "");
       break;
     }
     case 0x35:
@@ -3049,6 +3050,7 @@ static char * build_system (dsd_opts * opts, dsd_state * state)
       jb_obj_end (&b);
     }
     jb_arr_end (&b);
+    jb_bool (&b, "plan", state->p25_custom_bandplan); //imported (-B or the Trunk tab), not the system's
     jb_arr (&b, "iden");
     for (int i = 0; i < 16; i++)
     {
@@ -3058,6 +3060,7 @@ static char * build_system (dsd_opts * opts, dsd_state * state)
       jb_int (&b, "base", (long long)state->p25_base_freq[i] * 5);
       jb_dbl (&b, "step", state->p25_chan_spac[i] * 0.125, 3);
       jb_bool (&b, "tdma", state->p25_chan_tdma[i]);
+      if (state->p25_chan_tdma[i] && state->p25_chan_type[i] == 4) jb_int (&b, "slots", 4);
       jb_obj_end (&b);
     }
     jb_arr_end (&b);
@@ -3273,6 +3276,7 @@ void web_trunk_json (jb * b)
     if (k) jb_dbl (b, "ago", now - c[k]->t_end, 0);
     jb_obj_end (b);
   }
+  jb_bool (b, "bandplan", A.state->p25_custom_bandplan);
   jb_int (b, "nf", A.n_followed);
   jb_int (b, "ns", A.n_skipped);
   jb_arr (b, "skip");
@@ -3403,6 +3407,12 @@ void web_groups_reset (void)
   if (!A.inited) return;
   for (int i = 0; i < TRK_SKIP_MAX; i++) A.skip[i].on = 0;
   A.groups_dirty = 1;
+}
+
+//a P25 bandplan was imported or dropped: log the system's channel identifiers again, now used or not
+void web_bandplan_reset (void)
+{
+  A.iden_seen = 0;
 }
 
 //the site's control channel, then its secondary ones (as far as the channel plan is known)

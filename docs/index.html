@@ -372,6 +372,7 @@ dsd-fme -fs -i rtl:0:450M:0:-2:12 -T -C chan.csv -G group.csv \
   <h3>Trunk</h3>
   <ul>
     <li><b>Channel map</b>: for DMR Tier III, Capacity Plus, NXDN and EDACS systems that send channel numbers instead of frequencies (P25 sends its own channel plan). Paste <code>channel,frequency in Hz</code> lines and press <span class="k">Import channel map</span>.</li>
+    <li><b>P25 bandplan</b>: for P25 systems that don't send their channel identifiers, or send wrong ones. Paste <code>identifier,base in Hz,spacing in Hz,FDMA or TDMA</code> lines and press <span class="k">Import bandplan</span>; the system's own is ignored until <span class="k">Use the system's</span>. <span class="k">Current plan</span> fills the box with the plan in use.</li>
     <li><b>Talkgroup list</b>: DSD-FME's group CSV, where mode A follows and B blocks. <span class="k">Import groups</span> applies it; <span class="k">Current list</span> fills the box with the names and choices made in the Trunking card, to copy and keep.</li>
     <li><b>Scan list</b>: the conventional <span class="k">Scanner</span> steps through these frequencies and stops on each one with a signal. Fill it by hand or <span class="k">From bookmarks</span>; <span class="k">Next</span> jumps ahead. It doesn't run together with trunking.</li>
   </ul>

@@ -830,6 +830,7 @@ function renderTrunk(m){
     (away || (!trkDec.carrier && tr.quiet > (tr.hangtime||0)+1) ? 'hunt' : 'cc')));
   reflect('tk-grp', tr.group); reflect('tk-prv', tr.private); reflect('tk-data', tr.data); reflect('tk-enc', tr.enc);
   reflect('tk-allow', tr.allow_list);
+  $('btn-band-off').disabled = !tr.bandplan;
   if (document.activeElement !== $('tk-hang') && tr.hangtime !== undefined) $('tk-hang').value = tr.hangtime;
   if (tr.scan_max){ const t='Fill with the bookmarks shown (first '+tr.scan_max+')'; if ($('btn-scanbm').title !== t) $('btn-scanbm').title = t; }
   renderTrunkNow();
@@ -1364,7 +1365,7 @@ function renderSystem(m){
       (d.f?mhz(d.f):'frequency not known yet')+(d.rch?', inbound ch '+d.rch:'')],['Access',d.access]]))+'</div>';
     if (p.nb && p.nb.length) h+='<div><h4>Neighbor sites</h4>'+kv(p.nb.map(n=>['RFSS '+n.rfss+' site '+n.site,
       (n.f?mhz(n.f):'ch '+n.ch)+(n.sys?', SYS '+n.sys:'')+(n.fail?', failed':'')+(n.conv?', conventional':'')]))+'</div>';
-    if (p.iden && p.iden.length) h+='<div><h4>Channel plan</h4>'+kv(p.iden.map(i=>['Identifier '+i.id, mhz(i.base)+' + n × '+i.step+' kHz'+(i.tdma?' (TDMA)':'')]))+'</div>';
+    if (p.iden && p.iden.length) h+='<div><h4>Channel plan'+(p.plan?' (imported)':'')+'</h4>'+kv(p.iden.map(i=>['Identifier '+i.id, mhz(i.base)+' + n × '+i.step+' kHz'+(i.tdma?' (TDMA)':'')]))+'</div>';
   }
   if (m.nxdn){ const n=m.nxdn; h+='<div><h4>NXDN</h4>'+kv([['RAN',n.ran],['System code',n.sys],['Site code',n.site]])+'</div>'; }
   setHTML($('sysinfo'), h ? '<div class="sysg">'+h+'</div>' : '<div class="hint">System details appear once a repeater or control channel identifies itself.</div>');
@@ -1990,6 +1991,15 @@ $('btn-smb').onclick=()=>send({cmd:'setmod_bw', hz:+$('setmodbw').value});
 $('tg-scan').onclick=()=>{ const on=!$('tg-scan').classList.contains('on'); send({cmd:'scanner', enable:on}); };
 $('btn-cycle').onclick=()=>send({cmd:'cycle'});
 $('btn-chan').onclick=()=>send({cmd:'csv', kind:'channel', text:$('csv-chan').value});
+$('btn-band').onclick=()=>send({cmd:'csv', kind:'bandplan', text:$('csv-band').value});
+$('btn-band-off').onclick=()=>send({cmd:'csv', kind:'bandplan_off'});
+// the plan in use, imported or heard from the system, in the CSV format the import (and -B) reads
+$('btn-band-cur').onclick=()=>{
+  const plan=(sysPic && sysPic.p25 && sysPic.p25.iden) || [];
+  if (!plan.length){ resMsg('res-bandplan', 'No P25 channel plan heard yet.', true); return; }
+  $('csv-band').value=['IDEN(dec),Base Frequency(Hz),Channel Spacing(Hz),TYPE(FDMA or TDMA)',
+    ...plan.map(i=>[i.id, i.base, Math.round(i.step*1000), i.slots===4 ? '4SLOT' : i.tdma ? 'TDMA' : 'FDMA'].join(','))].join('\n');
+};
 $('btn-group').onclick=()=>send({cmd:'csv', kind:'group', text:$('csv-group').value});
 // the names and choices as they are, in the group CSV format the import (and -G) reads
 $('btn-group-cur').onclick=()=>{

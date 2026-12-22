@@ -255,7 +255,8 @@ servers see which area is shown; offline the radios still show on a dark
 background with the scale bar.
 
 **RF** — RTL gain / PPM / sample volume / bandwidth / sample rate, the RMS
-squelch, and the RIGCTL SetMod bandwidth. The squelch gates NXDN, dPMR and M17
+squelch, and the RIGCTL SetMod bandwidth (which has no command line option any more:
+`-B` now imports a P25 bandplan). The squelch gates NXDN, dPMR and M17
 sync, the analog monitor, the band scan and the bookmark scan. **Auto floor**, on by default with an RTL-SDR,
 keeps it a margin (+4 dB unless you pick another) over the noise floor measured
 across the whole spectrum, so it follows retunes (each hop of the bookmark scan
@@ -269,8 +270,19 @@ plus the margin. The margin goes from 0 dB (right at the floor) to +20 dB.
 **Trunk** — enable trunking or the conventional scanner, toggle tuning of
 group/private/data/encrypted calls, allow-list mode, hang time, TG hold, return
 to control channel, manual channel cycle. Paste a channel-map CSV, a group CSV,
-or a scanner frequency list and apply it live. The group list holds 65,535
-entries.
+a P25 bandplan CSV or a scanner frequency list and apply it live. The group list
+holds 65,535 entries.
+
+A P25 system sends its channel plan by itself, as channel identifiers. For one
+that doesn't, or sends a wrong one, import a *P25 bandplan*, the CSV the `-B`
+option takes: a header line, then `identifier,base frequency in Hz,spacing in
+Hz,FDMA or TDMA` per line (see `examples/p25_bandplan.csv`). While one is
+imported, the P25 site box says *Channel plan (imported)* and the system's own
+identifiers are ignored, on every system you tune to; *Use the system's* drops
+it. *Current plan* fills the box with the plan in use, to copy and keep.
+
+Data grants for packet data control (NSAPI 0) carry no user data, so the decoder
+doesn't follow them; the activity log says so.
 
 **Keys** — enter keys for the encryption schemes DSD-FME supports (DMR Basic
 Privacy, NXDN/dPMR scrambler, RC4/DES, AES-128/256, Hytera, the TYT/Retevis/

@@ -915,10 +915,17 @@ canvas{display:block;width:100%}
       <div class="tabpane" data-t="trunk" role="tabpanel">
         <div class="hint" style="margin-top:0">Trunking runs from the Trunking card, which appears once a control channel is heard. Use these lists only for systems that need them.</div>
         <h3 class="sub"><label for="csv-chan">Channel map</label></h3>
-        <div class="hint">For DMR Tier III, Capacity Plus, NXDN and EDACS systems that send channel numbers instead of frequencies (P25 sends its own channel plan). A header line, then one <code>channel,frequency in Hz</code> per line.</div>
+        <div class="hint">For DMR Tier III, Capacity Plus, NXDN and EDACS systems that send channel numbers instead of frequencies (P25 sends its own channel plan; the bandplan below is for the systems that don't). A header line, then one <code>channel,frequency in Hz</code> per line.</div>
         <textarea id="csv-chan" placeholder="ChannelNumber(dec),frequency(Hz)&#10;1,851012500"></textarea>
         <div class="row"><button class="sm" id="btn-chan">Import channel map</button></div>
         <div class="hint res" id="res-channel" role="status"></div>
+        <h3 class="sub"><label for="csv-band">P25 bandplan</label></h3>
+        <div class="hint">Only for P25 systems that don't send their channel identifiers, or send wrong ones. A header line, then <code>identifier,base,spacing,type</code> per line: base frequency and spacing in Hz, type FDMA or TDMA. While one is imported, the system's own is ignored.</div>
+        <textarea id="csv-band" placeholder="IDEN(dec),Base(Hz),Spacing(Hz),TYPE&#10;1,851006250,6250,FDMA"></textarea>
+        <div class="row"><button class="sm" id="btn-band">Import bandplan</button>
+          <button class="sm" id="btn-band-cur" title="Fill in the channel plan in use">Current plan</button>
+          <button class="sm" id="btn-band-off" title="Drop the imported bandplan" disabled>Use the system's</button></div>
+        <div class="hint res" id="res-bandplan" role="status"></div>
         <h3 class="sub"><label for="csv-group">Talkgroup list</label></h3>
         <div class="hint">DSD-FME's group CSV: a header line, then <code>number,mode,name,tag</code>; mode A follows, B blocks. Importing replaces the names and choices in the Trunking card.</div>
         <textarea id="csv-group" placeholder="DEC,Mode,Name,Tag&#10;1449,A,Fire Dispatch,Fire"></textarea>

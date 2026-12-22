@@ -12,6 +12,7 @@
 #include "git_ver.h"
 #include "synctype.h"
 #include "bp.h"      //BPK[256] Basic Privacy lookup table
+#include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <locale.h>
@@ -2131,11 +2132,59 @@ static size_t csv_rows (const char * text)
   return n ? n - 1 : 0;
 }
 
+//a P25 bandplan's rows as csv_bandplan_import reads them. It takes the identifier as an array index
+//(a negative one too) and passes over rows it can't use, so they are checked here. Returns the number of
+//rows, 0 with the reason in err
+static int bandplan_rows (const char * text, char * out, size_t n, char * err, size_t errlen)
+{
+  int rows = 0, line = 0;
+  size_t l = (size_t)snprintf (out, n, "IDEN(dec),Base Frequency(Hz),Channel Spacing(Hz),TYPE(FDMA or TDMA)\n");
+  for (; *text; text += strcspn (text, "\n"), text += *text == '\n')
+  {
+    char row[200], type[8] = "";
+    long iden = -1, step = 0;
+    long long base = 0;
+    line++;
+    snprintf (row, sizeof(row), "%.*s", (int)strcspn (text, "\r\n"), text);
+    if (!row[strspn (row, " \t,")]) continue;
+    if (line == 1 && !isdigit ((unsigned char)row[strspn (row, " \t")])) continue; //the header
+    int f = sscanf (row, " %ld , %lld , %ld , %7[0-9A-Za-z]", &iden, &base, &step, type);
+    const char * t = !strcasecmp (type, "FDMA") ? "FDMA" : (!strcasecmp (type, "TDMA") ? "TDMA" : (!strcasecmp (type, "4SLOT") ? "4SLOT" : NULL));
+    const char * bad = f < 4 ? "needs identifier, base frequency in Hz, spacing in Hz and FDMA or TDMA" :
+                       iden < 0 || iden > 15 ? "the identifier goes from 0 to 15" :
+                       base < 1000000 || base > 6000000000LL ? "the base frequency is in Hz, e.g. 851006250" :
+                       step <= 0 || step > 127875 || step % 125 ? "the spacing is in Hz, a multiple of 125, e.g. 6250 or 12500" :
+                       !t ? "the type is FDMA or TDMA" : NULL;
+    if (!bad && rows == 64) bad = "too many rows";
+    if (bad)
+    {
+      snprintf (err, errlen, "Not imported, line %d: %s.", line, bad);
+      return 0;
+    }
+    l += (size_t)snprintf (out + l, n - l, "%ld,%lld,%ld,%s\n", iden, base, step, t);
+    rows++;
+  }
+  if (!rows) snprintf (err, errlen, "Not imported: there are no rows.");
+  return rows;
+}
+
+//the P25 channel plan as at start: empty, and filled in by the system's own identifiers
+static void bandplan_clear (dsd_opts * opts, dsd_state * state)
+{
+  opts->bandplan_file[0] = 0;
+  state->p25_custom_bandplan = 0;
+  memset (state->p25_chan_tdma, 0, sizeof(state->p25_chan_tdma));
+  memset (state->p25_chan_type, 0, sizeof(state->p25_chan_type));
+  memset (state->p25_trans_off, 0, sizeof(state->p25_trans_off));
+  memset (state->p25_chan_spac, 0, sizeof(state->p25_chan_spac));
+  memset (state->p25_base_freq, 0, sizeof(state->p25_base_freq));
+}
+
 static void load_csv (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
 {
   const char * kind = jv_str (cmd, "kind", "");
   const char * text = jv_str (cmd, "text", "");
-  const char * what = !strcmp (kind, "channel") || !strcmp (kind, "group") ? kind : "keycsv";
+  const char * what = !strcmp (kind, "channel") || !strcmp (kind, "group") ? kind : (!strncmp (kind, "bandplan", 8) ? "bandplan" : "keycsv");
   char path[1200], err[1400];
   const char * dir = W.opts->wav_out_dir;
 
@@ -2170,6 +2219,26 @@ static void load_csv (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
       web_groups_reset ();
       cmd_result (client, what, 1, "Imported group list (%u groups).", state->group_tally);
     }
+  }
+  else if (!strcmp (kind, "bandplan"))
+  {
+    char rows[4096];
+    int n = bandplan_rows (text, rows, sizeof(rows), err, sizeof(err));
+    if (!n || !write_temp (dir, "web_bandplan.csv", rows, path, sizeof(path), err, sizeof(err))) cmd_result (client, what, 0, "%s", err);
+    else
+    {
+      bandplan_clear (opts, state);
+      snprintf (opts->bandplan_file, sizeof(opts->bandplan_file), "%s", path);
+      csv_bandplan_import (opts, state);
+      web_bandplan_reset ();
+      cmd_result (client, what, 1, "Imported bandplan (%d row%s). The system's own is ignored.", n, n == 1 ? "" : "s");
+    }
+  }
+  else if (!strcmp (kind, "bandplan_off"))
+  {
+    int on = state->p25_custom_bandplan;
+    if (on) { bandplan_clear (opts, state); web_bandplan_reset (); }
+    cmd_result (client, what, 1, on ? "Bandplan dropped. The system's own fills in as it is heard." : "No bandplan is imported.");
   }
   else if (!strcmp (kind, "keys_dec"))
   {
