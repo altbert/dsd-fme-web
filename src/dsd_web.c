@@ -2115,6 +2115,20 @@ static int write_temp (const char * dir, const char * name, const char * text, c
   return 1;
 }
 
+//rows the group list importer makes of a text: it reads 998 characters at a time and skips the first piece
+static size_t csv_rows (const char * text)
+{
+  size_t n = 0;
+  while (*text)
+  {
+    size_t k = strcspn (text, "\n");
+    if (text[k]) k++;
+    text += k > 998 ? 998 : k;
+    n++;
+  }
+  return n ? n - 1 : 0;
+}
+
 static void load_csv (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
 {
   const char * kind = jv_str (cmd, "kind", "");
@@ -2141,10 +2155,14 @@ static void load_csv (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
   }
   else if (!strcmp (kind, "group"))
   {
-    if (!write_temp (dir, "web_group.csv", text, path, sizeof(path), err, sizeof(err))) cmd_result (client, what, 0, "%s", err);
+    if (csv_rows (text) > GROUP_ARRAY_MAX)
+      cmd_result (client, what, 0, "Not imported: %zu rows, the decoder holds %d.", csv_rows (text), GROUP_ARRAY_MAX);
+    else if (!write_temp (dir, "web_group.csv", text, path, sizeof(path), err, sizeof(err))) cmd_result (client, what, 0, "%s", err);
     else
     {
       snprintf (opts->group_in_file, sizeof(opts->group_in_file), "%s", path);
+      //a row that leaves its mode or name out would keep the old list's
+      memset (state->group_array, 0, (state->group_tally < GROUP_ARRAY_MAX ? state->group_tally : GROUP_ARRAY_MAX) * sizeof(groupinfo));
       state->group_tally = 0;
       csvGroupImport (opts, state);
       web_groups_reset ();

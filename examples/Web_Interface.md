@@ -269,7 +269,8 @@ plus the margin. The margin goes from 0 dB (right at the floor) to +20 dB.
 **Trunk** — enable trunking or the conventional scanner, toggle tuning of
 group/private/data/encrypted calls, allow-list mode, hang time, TG hold, return
 to control channel, manual channel cycle. Paste a channel-map CSV, a group CSV,
-or a scanner frequency list and apply it live.
+or a scanner frequency list and apply it live. The group list holds 65,535
+entries.
 
 **Keys** — enter keys for the encryption schemes DSD-FME supports (DMR Basic
 Privacy, NXDN/dPMR scrambler, RC4/DES, AES-128/256, Hytera, the TYT/Retevis/

@@ -29,7 +29,6 @@
 #define TRK_SKIP_HANG 8.0       //seconds without a grant before a call skipped by hand is let through again
 #define TG_NAMES_MAX  512
 #define GROUPS_SEND_MAX 5000    //group list entries sent to the browser
-#define GROUP_ARRAY_MAX 16778000 //entries dsd_main allocates for state->group_array
 
 //one activity item while it is built (calls and grants keep theirs until they end)
 typedef struct
