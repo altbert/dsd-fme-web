@@ -2342,20 +2342,17 @@ void playSynthesizedVoiceSS2 (dsd_opts * opts, dsd_state * state)
   #endif
 
   //interleave left and right channels from the short storage area
+  //a muted slot was wiped above, and may hold the copy of the other slot by now, so no encL/encR check here
   for (i = 0; i < 160; i++)
   {
-    if (!encL)
-      stereo_samp1[i*2+0] = state->s_l4[0][i];
-    if (!encR)
-      stereo_samp1[i*2+1] = state->s_r4[0][i];
+    stereo_samp1[i*2+0] = state->s_l4[0][i];
+    stereo_samp1[i*2+1] = state->s_r4[0][i];
   }
 
   for (i = 0; i < 160; i++)
   {
-    if (!encL)
-      stereo_samp2[i*2+0] = state->s_l4[1][i];
-    if (!encR)
-      stereo_samp2[i*2+1] = state->s_r4[1][i];
+    stereo_samp2[i*2+0] = state->s_l4[1][i];
+    stereo_samp2[i*2+1] = state->s_r4[1][i];
   }
 
   if (memcmp(empty, stereo_samp1, sizeof(empty)) != 0) web_audio_push(opts, stereo_samp1, 320*2, 0);
