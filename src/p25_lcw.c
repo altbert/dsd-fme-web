@@ -539,7 +539,7 @@ void p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t LCW_bits[], uint8_t ir
         state->p25_base_freq[iden] = base;
 
         int sign = 1;
-        if (off & 10)
+        if (off & 0x100) //top bit of the 9-bit field
           sign = 1;
         else sign = -1;
         off &= 0xFF;

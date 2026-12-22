@@ -2071,7 +2071,7 @@ void process_MAC_VPDU(dsd_opts * opts, dsd_state * state, int type, unsigned lon
 
         int off = state->p25_trans_off[iden];
         int sign = 1;
-        if (off & 10)
+        if (off & 0x100) //top bit of the 9-bit field (the bits above it are the bandwidth's)
           sign = 1;
         else sign = -1;
         off &= 0xFF;
