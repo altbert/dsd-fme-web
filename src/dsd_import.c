@@ -362,7 +362,7 @@ int csv_bandplan_import(dsd_opts * opts, dsd_state * state)
     }
 
     //Skip setting if iden value out of range
-    if (iden > 15)
+    if (iden < 0 || iden > 15)
       goto RESET;
 
     //Skip setting if invalid values or not set
