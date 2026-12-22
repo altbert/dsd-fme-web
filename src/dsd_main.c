@@ -2130,11 +2130,17 @@
            break;
  
          case 'k': //multi-key loader (dec)
+         {
+           //OTAR adds the keys it receives to key_in_file as hex rows, so keep the name of a -K list there, not this one's
+           char hex_key_file[1024];
+           memcpy (hex_key_file, opts.key_in_file, sizeof(hex_key_file));
            strncpy(opts.key_in_file, optarg, 1023);
            opts.key_in_file[1023] = '\0';
            csvKeyImportDec(&opts, &state);
+           memcpy (opts.key_in_file, hex_key_file, sizeof(hex_key_file));
            state.keyloader = 1;
            break;
+         }
  
          case 'K': //multi-key loader (hex)
            strncpy(opts.key_in_file, optarg, 1023);
