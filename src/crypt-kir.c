@@ -5,9 +5,10 @@
 void ksun_des_cipher (uint8_t * key, uint8_t * input_register, uint8_t * output_register, uint8_t de);
 
 /* === Global MD2II buffers === */
+#define N1_MAX 288 //largest n1global, used by the Strengthened cipher (the n1 of pc4.h is only 264)
 int x1, x2, i, n1global;
-unsigned char h2[n1];
-unsigned char h1[n1*3];
+unsigned char h2[N1_MAX];
+unsigned char h1[N1_MAX*3];
 
 /* === MD2II functions === */
 void MD2II_init()
@@ -68,7 +69,7 @@ void MD2II_hashing(unsigned char t1[], size_t b6)
 
 void MD2II_end(unsigned char h4[n1])
 {
-    unsigned char h3[n1];
+    unsigned char h3[N1_MAX];
     int i, n4;
     n4 = n1global - x2;
     for (i = 0; i < n4; i++) h3[i] = n4;
