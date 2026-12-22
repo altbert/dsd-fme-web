@@ -988,8 +988,8 @@ uint8_t aes_key_unwrap_execute (uint8_t * key, uint8_t * payload, uint8_t * outp
   uint8_t C[10][8];
   memset(C, 0, sizeof(C));
 
-  //copy input_bytes to cipher code words
-  for (i = 0; i < 6; i++)
+  //copy input_bytes to cipher code words (40 octets, a wrapped 32 octet key)
+  for (i = 0; i < 5; i++)
     memcpy(C[i], payload+(i*8), sizeof(C[0]));
 
   //A = C0 first 8 octets only
