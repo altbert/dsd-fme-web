@@ -290,7 +290,15 @@ Baofeng/Anytone/Kenwood/Connect-Systems/Vertex/Auctus vendor modes, straight
 XOR, MOTOTRBO RAS, Hytera over-the-air signalling encryption) or import a key-list
 CSV. In a hex key list, Hytera Basic and Enhanced encrypted data packets find
 their key by the key id in their data header, ahead of a key entered by hand.
-*Clear all keys* empties the key list too.
+P25 encrypted packets do the same, and the activity log shows what they carry
+once their key is loaded. P25 over-the-air rekeying (OTAR) messages are named
+there with their sender and receiver. If the list holds the key encryption key
+(KEK) a rekey names, the decoder opens the keys it brings, uses them like the
+list's own, and adds them to the imported list's file in the WAV folder; the
+log gives their key ids and whether they opened, never the keys (the terminal
+prints them).
+*AES-128/256, Kirisun* takes the key of any Kirisun cipher, and *DES* also
+opens encrypted ProVoice. *Clear all keys* empties the key list too.
 Keys are applied to the running decoder; only decode traffic you are
 authorised to. The DMR box of the system picture shows *Access: Restricted
 (RAS)* once the repeater is seen using Restricted Access, and the Hytera OTA

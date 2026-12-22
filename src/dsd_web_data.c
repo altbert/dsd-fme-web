@@ -17,6 +17,7 @@
 #include <sys/time.h>
 #include <ctype.h>
 
+#define P25_PDU_MAX (18 * 129) //a P25 packet as p25p1_mdpu.c keeps it
 #define ACT_MAX    600  //items kept for browsers that connect later
 #define ACT_PEND   128  //items added or changed since the last broadcast
 #define CALL_HANG  1.5  //seconds without voice before a call counts as over
@@ -574,7 +575,10 @@ static const char * alg_name (int alg)
     case 0xA0: return "DVI-XL";
     case 0xA1: return "DVP-XL";
   }
-  if (alg >= 0x31 && alg <= 0x3A) return "Kirisun";
+  //Kirisun's ciphers, by the names crypt-kir.c gives them
+  static const char * kir[] = { "Kirisun Reinforced", "Kirisun Low", "Kirisun Middle", "Kirisun High", "Kirisun Enhanced",
+                                "Kirisun Advanced", "Kirisun Universal", "Kirisun Strengthened", "Kirisun Top", "Kirisun Ultra" };
+  if (alg >= 0x31 && alg <= 0x3A) return kir[alg - 0x31];
   return NULL;
 }
 
@@ -639,6 +643,11 @@ void web_enc_name (dsd_state * state, int slot, char * out, size_t n)
     const char * name = alg_name (alg);
     if (name) snprintf (out, n, "%s", name);
     else snprintf (out, n, "ALG %02X", alg);
+  }
+  else if (st == 14 || st == 15)
+  {
+    //ProVoice sends no ALG: provoice.c sets DE when a frame carries an IV and 69 when it is clear
+    if (!slot && state->payload_algid == 0xDE) snprintf (out, n, "DES");
   }
   else if (st == 28 || st == 29)
   {
@@ -733,6 +742,8 @@ static void call_snapshot (dsd_opts * opts, dsd_state * state, int slot, call_sn
     if (!(c->src || c->tg)) return;
     c->gi = state->gi[slot];
     web_talker_alias (state, slot, c->alias, sizeof(c->alias));
+    trim_id (c->gps, sizeof(c->gps), state->dmr_embedded_gps[slot], sizeof(state->dmr_embedded_gps[slot]));
+    if (!strncmp (c->gps, "No GPS", 6)) c->gps[0] = 0; //an L3Harris radio without a fix
     unsigned long long nac = state->nac ? (unsigned long long)state->nac : state->p2_cc;
     if (nac) snprintf (c->sys, sizeof(c->sys), "NAC %03llX", nac);
   }
@@ -1523,8 +1534,114 @@ static const char * port_name (int port)
     case 5017: return "LIP location";
     case 9361: return "Atlas registration";
     case 49198: return "P25 location";
+    case 49199: return "P25 inter-KMF";
+    case 64414: return "P25 OTAR";
   }
   return NULL;
+}
+
+//deciphers a P25 packet's copy in place with the key the decoder uses for it (p25_decrypt_pdu, which
+//prints it): the key list's for the key id, or else the one entered by hand. 0 when there is none
+static int p25_decipher (int alg, int kid, const uint8_t * mi, uint8_t * p, int len)
+{
+  const dsd_state * state = A.state;
+  const unsigned long long int * rk = &state->rkey_array[kid & 0xFFFF];
+  uint8_t ks[P25_PDU_MAX + 48];
+  int skip = 0; //OFB: the first block isn't used
+  if (len < 1 || len > P25_PDU_MAX) return 0;
+  memset (ks, 0, sizeof(ks));
+  if (alg == 0x84 || alg == 0x89)
+  {
+    unsigned long long int k[4] = { rk[0], rk[0x101], rk[0x201], rk[0x301] };
+    if (!(k[0] | k[1] | k[2] | k[3])) { k[0] = state->K1; k[1] = state->K2; k[2] = state->K3; k[3] = state->K4; }
+    if (!(k[0] | k[1] | k[2] | k[3])) return 0;
+    uint8_t iv[16] = {0}, key[32];
+    memcpy (iv, mi, 8);
+    lfsr_64_to_128 (iv);
+    for (int i = 0; i < 32; i++) key[i] = (uint8_t)(k[i / 8] >> (56 - 8 * (i % 8)));
+    skip = 16;
+    aes_ofb_keystream_output (iv, key, ks, alg == 0x84 ? 2 : 0, len / 16 + 2);
+  }
+  else if (alg == 0x81 || alg == 0xAA)
+  {
+    unsigned long long int k = rk[0] ? rk[0] : state->R;
+    if (!k) return 0;
+    if (alg == 0x81)
+    {
+      skip = 8;
+      des_multi_keystream_output (((unsigned long long int)be32 (mi) << 32) | be32 (mi + 4), k, ks, 1, len / 8 + 2);
+    }
+    else
+    {
+      uint8_t kiv[13];
+      for (int i = 0; i < 5; i++) kiv[i] = (uint8_t)(k >> (32 - 8 * i));
+      memcpy (kiv + 5, mi, 8);
+      rc4_block_output (256, 13, len, kiv, ks);
+    }
+  }
+  else return 0;
+  for (int i = 0; i < len; i++) p[i] ^= ks[skip + i];
+  return 1;
+}
+
+//P25 over-the-air rekeying (TIA-102.AACA), a key management message on UDP port 64414: version, MFID,
+//ALG, key id and MI, then the message, usually enciphered. The keys a rekey carries are opened by the
+//decoder (p25_decode_otar), whose result otar_result adds
+static void dec_otar (act_item * a, const uint8_t * p, int len)
+{
+  static const char * ids[] = { "Null", "Capabilities command", "Capabilities response", "Change RSI command", "Change RSI response",
+    "Changeover command", "Changeover response", "Delayed acknowledgment", "Delete key command", "Delete key response",
+    "Delete keyset command", "Delete keyset response", "Hello", "Inventory command", "Inventory response", "Key assignment command",
+    "Key assignment response", NULL, NULL, "Modify key command", "Modify keyset attributes command", "Modify keyset attributes response",
+    "Negative acknowledgment", "No service", NULL, NULL, NULL, NULL, NULL, "Rekey acknowledgment", "Rekey command", "Set date and time",
+    "Warm start command", "Zeroize command", "Zeroize response", "Deregistration command", "Deregistration response",
+    "Registration command", "Registration response", "Unable to decrypt" };
+  act_type (a, "OTAR");
+  uint8_t m[P25_PDU_MAX];
+  int n = len - 14;
+  if (n < 10 || n > P25_PDU_MAX) { act_sum (a, "OTAR key management message, %d bytes", len); return; }
+  memcpy (m, p + 14, (size_t)n);
+  int alg = p[2], kid = (int)be16 (p + 3);
+  if (alg != 0x80)
+  {
+    const char * an = alg_name (alg);
+    snprintf (a->enc, sizeof(a->enc), "%s", an ? an : "encrypted");
+    int key = p25_decipher (alg, kid, p + 5, m, n);
+    //a wrong key only shows in what comes out: a known message whose length fits the packet
+    int open = key && m[0] < sizeof(ids) / sizeof(ids[0]) && ids[m[0]] && (int)be16 (m + 1) <= n;
+    act_kv (a, "Encryption", "%s, ALG %02X, key id %04X%s", a->enc, alg, kid, open ? ", deciphered with the loaded key" : "");
+    if (!open)
+    {
+      act_sum (a, "OTAR key management message, encrypted (%s, key id %04X), %s", a->enc, kid, key ? "the loaded key doesn't open it" : "no key loaded");
+      return;
+    }
+  }
+  const char * id = m[0] < sizeof(ids) / sizeof(ids[0]) ? ids[m[0]] : NULL;
+  char t[48];
+  if (!id) { snprintf (t, sizeof(t), "message %02X", m[0]); id = t; }
+  act_kv (a, "OTAR message", "%s (%02X), %u bytes", id, m[0], be16 (m + 1));
+  act_kv (a, "From / to RSI", "%u → %u", be24 (m + 7), be24 (m + 4));
+  if (((m[3] >> 4) & 3) == 2 && n >= 12) act_kv (a, "Message number", "%u", be16 (m + 10));
+  act_sum (a, "OTAR %s, RSI %u → %u", id, be24 (m + 7), be24 (m + 4));
+}
+
+//the keys of an OTAR message by key id and whether the key encryption key opened them, from the text the
+//decoder leaves in its event history ("... KID: 0001; Success! KID: 0002; Fail! "); never the keys
+static void otar_result (act_item * a, const char * t)
+{
+  if (strcmp (a->type, "OTAR") || (a->f.buf && strstr (a->f.buf, "\"Keys\""))) return;
+  const char * k = strstr (t, "KEK: ");
+  if (!k) k = strstr (t, "KID: ");
+  if (!k) return;
+  int ok = 0, bad = 0;
+  for (const char * q = k; (q = strstr (q, "Success")); q++) ok++;
+  for (const char * q = k; (q = strstr (q, "Fail")); q++) bad++;
+  act_kv (a, "Keys", "%s", k);
+  char sum[256];
+  snprintf (sum, sizeof(sum), "%s", a->sum);
+  if (ok && bad) act_sum (a, "%s, %d of %d keys opened", sum, ok, ok + bad);
+  else act_sum (a, "%s, %d key%s %s", sum, ok + bad, ok + bad == 1 ? "" : "s", ok ? "opened" : "not opened (no matching KEK)");
+  act_publish (a);
 }
 
 static void dec_udp_app (act_item * a, int sport, int dport, const uint8_t * p, int len, int depth)
@@ -1538,6 +1655,7 @@ static void dec_udp_app (act_item * a, int sport, int dport, const uint8_t * p, 
     case 4005: dec_ars (a, p, len); return;
     case 4007: dec_tms (a, p, len); return;
     case 5017: dec_lip (a, p, len); return;
+    case 64414: dec_otar (a, p, len); return;
     case 5016:
     {
       char text[700];
@@ -2128,7 +2246,14 @@ static void dec_sndcp (act_item * a, const uint8_t * p, int len, int outbound)
   if (len < 1) { act_sum (a, "SNDCP control (empty)"); return; }
   int type = p[0] >> 4;
   const char * tn = type < 6 ? (outbound ? out_t[type] : in_t[type]) : NULL;
-  act_kv (a, "SNDCP", "%s (type %d), NSAPI %d", tn ? tn : "unknown", type, p[0] & 0xF);
+  //a radio's request starts with its SNDCP version, and the NSAPI follows; the others start with the NSAPI
+  if (!outbound && type == 0 && len >= 2)
+  {
+    int ver = p[0] & 0xF;
+    const char * v = ver >= 1 && ver <= 3 ? "TIA-102 version" : (ver == 8 ? "WAI version" : "reserved version");
+    act_kv (a, "SNDCP", "%s (type %d), %s %d, NSAPI %d", tn, type, v, ver == 8 ? 1 : ver, p[1] >> 4);
+  }
+  else act_kv (a, "SNDCP", "%s (type %d), NSAPI %d", tn ? tn : "unknown", type, p[0] & 0xF);
   //the accept carries the timers, the address type, then the address the radio gets
   if (outbound && type == 0 && len >= 7)
   {
@@ -2183,7 +2308,9 @@ static void p25_response (act_item * a, const uint8_t * pdu, int len)
 void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int len, int confirmed, int crc_ok)
 {
   UNUSED(opts); UNUSED(state);
-  if (!A.inited || len < 12) return;
+  if (!A.inited || len < 12 || len > P25_PDU_MAX) return;
+  const uint8_t * raw = pdu;
+  uint8_t clear[P25_PDU_MAX]; //the packet deciphered, when its key is loaded
   int io = (pdu[0] >> 5) & 1, fmt = pdu[0] & 0x1F, sap = pdu[1] & 0x3F;
   long long llid = be24 (pdu + 3);
   int blks = pdu[6] & 0x7F, pad = pdu[7] & 0x1F, ns = (pdu[8] >> 4) & 7, offset = pdu[9] & 0x3F;
@@ -2199,6 +2326,7 @@ void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int l
   int end = len - (blks ? 4 : 0) - pad;
   if (end > len) end = len;
   if (end < 12) end = 12;
+  int enc = 0;
 
   if (fmt == 3) p25_response (a, pdu, len);
   else if (!crc_ok)
@@ -2210,7 +2338,7 @@ void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int l
   {
     act_kv (a, "Delivery", "%s, %s radio %lld, SAP %d (%s), sequence %d", confirmed ? "confirmed" : "unconfirmed",
             io ? "to" : "from", llid, sap, p25_sap_name (sap), ns);
-    int ptr = 12, enc = 0;
+    int ptr = 12;
     if (sap == 31 && ptr + 12 <= end) //extended address: the other radio, and the SAP that follows
     {
       long long ea = be24 (pdu + ptr + 3);
@@ -2225,17 +2353,24 @@ void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int l
       ptr += 13;
       if (alg != 0x80)
       {
-        enc = 1;
         snprintf (a->enc, sizeof(a->enc), "%s", alg_name (alg) ? alg_name (alg) : "encrypted");
-        act_type (a, "Encrypted data");
-        act_kv (a, "Encryption", "%s, ALG %02X, key id %04X", a->enc, alg, kid);
-        act_sum (a, "Encrypted %s (%s), no key here", p25_sap_name (sap), a->enc);
+        memcpy (clear, pdu, (size_t)len);
+        enc = !p25_decipher (alg, kid, pdu + ptr - 13, clear + ptr, end - ptr);
+        act_kv (a, "Encryption", "%s, ALG %02X, key id %04X%s", a->enc, alg, kid, enc ? "" : ", deciphered with the loaded key");
+        if (!enc) pdu = clear;
+        else
+        {
+          act_type (a, "Encrypted data");
+          act_sum (a, "Encrypted %s (%s), no key loaded", p25_sap_name (sap), a->enc);
+        }
       }
     }
     //the data header (SNDCP's, ahead of an IP datagram) is offset octets long
     if (!enc && offset >= 2 && ptr + offset <= end && (sap == 0 || sap == 4))
       act_kv (a, "SNDCP", "%s data, NSAPI %d", (pdu[ptr] >> 4) == 5 ? "confirmed" : "unconfirmed", pdu[ptr] & 0xF);
-    if (ptr + offset <= end) ptr += offset;
+    //the offset counts from the first data block, so the headers above are inside it (p25_decode_pdu_data)
+    int at = 12 + offset >= ptr ? 12 + offset : ptr + offset;
+    if (at <= end) ptr = at;
     if (!enc)
     {
       if (sap == 0 || sap == 4) dec_ipv4 (a, pdu + ptr, end - ptr, 0);
@@ -2264,7 +2399,8 @@ void web_p25_pdu (dsd_opts * opts, dsd_state * state, const uint8_t * pdu, int l
   if (!a->type[0]) act_type (a, "Data");
   if (end > 12) act_hex (a, pdu + 12, end - 12);
   else act_hex (a, pdu, 12);
-  pkt_publish (0, a, fnv32 (2166136261u, pdu, end));
+  pkt_publish (0, a, fnv32 (2166136261u, raw, end));
+  if (enc) A.claim[0] = 2; //without a DES or RC4 key the decoder reads the ciphertext as if it were clear
 }
 
 //----------------------------------------------------------------------------
@@ -2315,6 +2451,8 @@ void web_datacall (dsd_opts * opts, dsd_state * state, int slot, uint32_t src, u
   if (src == 0 && dst == 0) return; //start-up notices
   if (A.claim[slot])
   {
+    const char * msg = state->event_history_s[slot].Event_History_Items[0].text_message;
+    if (A.claimed[slot] && strncmp (msg, "BUMBLEBEETUNA", 13) != 0) otar_result (A.claimed[slot], msg);
     if (A.claim[slot] == 1 && A.claimed[slot])
     {
       act_kv (A.claimed[slot], "Decoder", "%s", t);

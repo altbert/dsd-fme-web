@@ -3302,7 +3302,8 @@ static void add_slot (jb * b, const char * key, dsd_state * state, int slot, int
     jb_int (b, "tg", state->lasttg);
     jb_int (b, "src", state->lastsrc);
     jb_str (b, "burst", burst_label (state->dmrburstL));
-    jb_int (b, "alg", state->payload_algid);
+    int pv = state->lastsynctype == 14 || state->lastsynctype == 15; //ProVoice sends no ALG, provoice.c makes one up
+    jb_int (b, "alg", pv ? 0 : state->payload_algid);
     jb_hex (b, "key", (unsigned long long)state->payload_keyid, 4);
     jb_str (b, "call", state->call_string[0]);
     jb_str (b, "gps", web_call_gps (0));

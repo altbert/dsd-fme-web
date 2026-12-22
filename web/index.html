@@ -951,7 +951,7 @@ canvas{display:block;width:100%}
               <option value="scrambler">NXDN/dPMR Scrambler (dec)</option>
               <option value="rc4">RC4 (hex)</option>
               <option value="des">DES (hex)</option>
-              <option value="aes">AES-128/256 (hex)</option>
+              <option value="aes">AES-128/256, Kirisun (hex)</option>
               <option value="hytera">Hytera 40/128/256 BP (hex)</option>
             </optgroup>
             <optgroup label="Vendor">
@@ -989,7 +989,7 @@ canvas{display:block;width:100%}
         <div class="row">
           <select id="kcsvkind" aria-label="Key list format"><option value="keys_hex">Hex key list</option><option value="keys_dec">Decimal key list</option></select>
         </div>
-        <div class="hint">The first line is a header and is skipped. Hex list: <code>keyid,key</code>; a longer key goes in up to four 16-digit columns. Hytera Basic and Enhanced encrypted data packets use the key their data header names, before a key entered above.</div>
+        <div class="hint">The first line is a header and is skipped. Hex list: <code>keyid,key</code>; a longer key goes in up to four 16-digit columns. Hytera Basic and Enhanced encrypted data packets use the key their data header names, before a key entered above. P25 packets and OTAR messages also find theirs by key id: list the key encryption key (KEK) and the keys a rekey brings are added by themselves.</div>
         <textarea id="csv-keys" placeholder="keyid,keyvalue"></textarea>
         <div class="row"><button class="sm" id="btn-keycsv">Import key list</button></div>
         <div class="hint res" id="res-keycsv" role="status"></div>
