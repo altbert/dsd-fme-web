@@ -29,6 +29,11 @@ int csvGroupImport(dsd_opts * opts, dsd_state * state)
     row_count++;
     if (row_count == 1)
       continue; //don't want labels
+    if (state->group_tally >= GROUP_MAX) //no room left for this row, or the ones after it
+    {
+      fprintf (stderr, "Group list is full (%d entries), skipping the rest of '%s'\n", GROUP_MAX, filename);
+      break;
+    }
     char * field = strtok(buffer, ","); //seperate by comma
     while (field)
     {

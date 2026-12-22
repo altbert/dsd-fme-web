@@ -439,7 +439,7 @@ void apx_embedded_alias_dump (dsd_opts * opts, dsd_state * state, uint8_t slot, 
     strcat (state->event_history_s[slot].Event_History_Items[0].alias, fqs);
   }
 
-  for (int16_t i = 0; i < state->group_tally; i++)
+  for (int i = 0; i < state->group_tally; i++)
   {
     if (state->group_array[i].groupNumber == rid)
     {
@@ -448,7 +448,7 @@ void apx_embedded_alias_dump (dsd_opts * opts, dsd_state * state, uint8_t slot, 
     }
   }
 
-  if (wr == 0) //not already in there, so save it there now
+  if (wr == 0 && state->group_tally < GROUP_MAX) //not already in there, so save it there now
   {
     state->group_array[state->group_tally].groupNumber = rid;
     sprintf (state->group_array[state->group_tally].groupMode, "%s", "D");
@@ -537,7 +537,7 @@ void l3h_embedded_alias_decode (dsd_opts * opts, dsd_state * state, uint8_t slot
   //The Duke Energy system may relay two src values, may be a good idea to pick one and stick with it
   if (tsrc != 0)
   {
-    for (int16_t i = 0; i < state->group_tally; i++)
+    for (int i = 0; i < state->group_tally; i++)
     {
       if (state->group_array[i].groupNumber == tsrc)
       {
@@ -546,7 +546,7 @@ void l3h_embedded_alias_decode (dsd_opts * opts, dsd_state * state, uint8_t slot
       }
     }
 
-    if (wr == 0) //not already in there, so save it there now
+    if (wr == 0 && state->group_tally < GROUP_MAX) //not already in there, so save it there now
     {
       state->group_array[state->group_tally].groupNumber = tsrc;
       sprintf (state->group_array[state->group_tally].groupMode, "%s", "D");
@@ -608,7 +608,7 @@ void tait_iso7_embedded_alias_decode (dsd_opts * opts, dsd_state * state, uint8_
 
   if (rid != 0)
   {
-    for (int16_t i = 0; i < state->group_tally; i++)
+    for (int i = 0; i < state->group_tally; i++)
     {
       if (state->group_array[i].groupNumber == rid)
       {
@@ -617,7 +617,7 @@ void tait_iso7_embedded_alias_decode (dsd_opts * opts, dsd_state * state, uint8_
       }
     }
 
-    if (wr == 0) //not already in there, so save it there now
+    if (wr == 0 && state->group_tally < GROUP_MAX) //not already in there, so save it there now
     {
       state->group_array[state->group_tally].groupNumber = rid;
       sprintf (state->group_array[state->group_tally].groupMode, "%s", "D");

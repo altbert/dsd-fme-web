@@ -1201,7 +1201,7 @@
    memset (state->trunk_lcn_freq, 0, sizeof(state->trunk_lcn_freq));
    memset (state->trunk_chan_map, 0, sizeof(state->trunk_chan_map));
    
-   state->group_array = calloc(0xFFFF, sizeof(groupinfo));
+   state->group_array = calloc(GROUP_MAX, sizeof(groupinfo));
    state->group_tally = 0; //is an unsigned int
    state->lcn_freq_count = 0; //number of frequncies imported as an enumerated lcn list
    state->lcn_freq_roll = 0; //needs reset if sync is found?

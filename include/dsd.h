@@ -884,7 +884,8 @@ typedef struct
   #define LCN_MAX 200
   long int trunk_lcn_freq[LCN_MAX];
   long int trunk_chan_map[0xFFFF]; //NXDN - 10 bit; P25 - 16 bit; DMR up to 12 bit (standard TIII)
-  groupinfo * group_array;
+  #define GROUP_MAX 0xFFFF
+  groupinfo * group_array; //GROUP_MAX entries
   unsigned int group_tally; //tally number of groups imported from CSV file for referencing later
   int lcn_freq_count;
   int lcn_freq_roll; //number we have 'rolled' to in search of the CC
