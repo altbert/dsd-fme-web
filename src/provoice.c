@@ -143,7 +143,8 @@ void processProVoice (dsd_opts * opts, dsd_state * state)
     //load key, if available
     if (state->keyloader == 1)
     {
-      if (state->rkey_array[state->lasttg] != 0) 
+      //EDACS EA private calls have up to 20-bit targets, and test calls use 999999999
+      if (state->lasttg > 0 && state->lasttg < 0x1FFFF && state->rkey_array[state->lasttg] != 0)
         state->R = state->rkey_array[state->lasttg];
       else if (state->rkey_array[0] != 0)
         state->R = state->rkey_array[0];
