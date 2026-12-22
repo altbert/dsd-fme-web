@@ -1338,8 +1338,8 @@ void kirisun_middle_keystream_creation(dsd_state *state)
     // printf("h4[0..7]: ");
     // print_hex(h4,8);
 
-    uint8_t inv[126]; memset(inv, 0, sizeof(inv));
-    for (int i = 0; i < 126; i++)
+    uint8_t inv[133]; memset(inv, 0, sizeof(inv)); //19 rounds of 7 below
+    for (int i = 0; i < 133; i++)
       inv[i] = h4[i % 24];
 
     n1global=32;
@@ -1752,8 +1752,8 @@ void kirisun_high_keystream_creation(dsd_state *state)
     // printf("h4[0..7]: ");
     // print_hex(h4,8);
 
-    uint8_t inv[126]; memset(inv, 0, sizeof(inv));
-    for (int i = 0; i < 126; i++)
+    uint8_t inv[133]; memset(inv, 0, sizeof(inv)); //19 rounds of 7 below
+    for (int i = 0; i < 133; i++)
       inv[i] = h4[i % 32];
 
     n1global=64;
