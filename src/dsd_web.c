@@ -2245,8 +2245,12 @@ static void load_csv (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
     if (!write_temp (dir, "web_keys_dec.csv", text, path, sizeof(path), err, sizeof(err))) cmd_result (client, what, 0, "%s", err);
     else
     {
+      //OTAR adds the keys it unwraps to key_in_file as hex rows: keep the hex list's name there (like -k after -K)
+      char hex_file[sizeof(opts->key_in_file)];
+      memcpy (hex_file, opts->key_in_file, sizeof(hex_file));
       snprintf (opts->key_in_file, sizeof(opts->key_in_file), "%s", path);
       csvKeyImportDec (opts, state);
+      memcpy (opts->key_in_file, hex_file, sizeof(hex_file));
       state->keyloader = 1;
       opts->dmr_mute_encL = 0; opts->dmr_mute_encR = 0;
       cmd_result (client, what, 1, "Imported decimal key list.");

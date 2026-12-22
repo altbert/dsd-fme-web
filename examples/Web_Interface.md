@@ -294,9 +294,9 @@ P25 encrypted packets do the same, and the activity log shows what they carry
 once their key is loaded. P25 over-the-air rekeying (OTAR) messages are named
 there with their sender and receiver. If the list holds the key encryption key
 (KEK) a rekey names, the decoder opens the keys it brings, uses them like the
-list's own, and adds them to the imported list's file in the WAV folder; the
-log gives their key ids and whether they opened, never the keys (the terminal
-prints them).
+list's own, and adds them to that list's file in the WAV folder; the log gives
+their key ids and whether they opened, never the keys (the terminal prints
+them).
 *AES-128/256, Kirisun* takes the key of any Kirisun cipher, and *DES* also
 opens encrypted ProVoice. *Clear all keys* empties the key list too.
 Keys are applied to the running decoder; only decode traffic you are
