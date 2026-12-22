@@ -247,7 +247,6 @@ static int grp_find (long long id)
   dsd_state * state = A.state;
   if (id <= 0 || !state || !state->group_array) return -1;
   int n = (int)state->group_tally;
-  if (n > GROUP_ARRAY_MAX) n = GROUP_ARRAY_MAX;
   for (int i = 0; i < n; i++)
     if ((long long)state->group_array[i].groupNumber == id) return i;
   return -1;
@@ -2541,7 +2540,6 @@ static const char * trk_mode (long long id, long long id2, int * found)
 {
   dsd_state * state = A.state;
   int n = state->group_array ? (int)state->group_tally : 0;
-  if (n > GROUP_ARRAY_MAX) n = GROUP_ARRAY_MAX;
   *found = 0;
   for (int i = 0; i < n; i++)
   {
@@ -3444,7 +3442,7 @@ int web_trunk_skip (dsd_opts * opts, dsd_state * state)
   if (i >= 0) snprintf (s->mode0, sizeof(s->mode0), "%s", state->group_array[i].groupMode);
   else
   {
-    if (state->group_tally >= GROUP_ARRAY_MAX) return 0;
+    if (state->group_tally >= GROUP_MAX) return 0;
     i = (int)state->group_tally++;
     memset (&state->group_array[i], 0, sizeof(groupinfo));
     state->group_array[i].groupNumber = (unsigned long)id;
@@ -3471,7 +3469,7 @@ void web_tg_mode (long long id, const char * mode)
   int i = grp_find (id);
   if (i < 0)
   {
-    if (state->group_tally >= GROUP_ARRAY_MAX) return;
+    if (state->group_tally >= GROUP_MAX) return;
     i = (int)state->group_tally++;
     memset (&state->group_array[i], 0, sizeof(groupinfo));
     state->group_array[i].groupNumber = (unsigned long)id;

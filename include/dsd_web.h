@@ -242,8 +242,6 @@ int  web_settings_command (int client, const char * cmd, jv * j); //returns 1 if
 // Activity log and system picture (dsd_web_data.c), decoder thread only
 //----------------------------------------------------------------------------
 
-#define GROUP_ARRAY_MAX 0xFFFF //entries dsd_main allocates for state->group_array (nothing checks its writes)
-
 void web_act_init (dsd_opts * opts, dsd_state * state);
 void web_act_poll (dsd_opts * opts, dsd_state * state); //track calls, broadcast new items
 void web_act_send (int client);                         //everything kept, for a browser that just connected
