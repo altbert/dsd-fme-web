@@ -333,8 +333,8 @@ recording into the WAV folder. Recordings sit in a temporary folder
 (`$TMPDIR/dsd-fme-web-rec-*`, else `/tmp`) that is removed when DSD-FME exits;
 past 256 MB the oldest go first. A call muted by encryption without a key, the
 block list or a talkgroup hold records nothing. With `-o null`, P25 Phase 1,
-NXDN, dPMR, ProVoice and some YSF modes send the browser no voice, so their
-calls record nothing either.
+NXDN, dPMR and some YSF modes send the browser no voice, so their calls record
+nothing either.
 
 **REC** — the recording toggles: *Record calls*, and *Per-call WAV*, DSD-FME's
 own recorder (`-P`), which writes one file per call into the WAV folder.
