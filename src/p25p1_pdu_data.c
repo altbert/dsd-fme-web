@@ -159,7 +159,7 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
     uint8_t message_fmt = input[es_offset+3];
     uint32_t dst_rsi = (input[es_offset+4] << 16) | (input[es_offset+5] << 8) | input[es_offset+6];
     uint32_t src_rsi = (input[es_offset+7] << 16) | (input[es_offset+8] << 8) | input[es_offset+9];
-    uint8_t message_num = (input[es_offset+10] << 8) | input[es_offset+11];
+    uint16_t message_num = (input[es_offset+10] << 8) | input[es_offset+11];
 
     fprintf (stderr, "\n OTAR Message ID: %02X; Len: %d; FMT: %02X; DST: %d; SRC: %d;",
                           message_id, message_len, message_fmt, dst_rsi, src_rsi);
@@ -207,14 +207,14 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
     else                         sprintf (message_str, " Reserved: %02X;", message_id);
 
     fprintf (stderr, "%s", message_str);
-    sprintf (state->event_history_s[0].Event_History_Items[0].text_message, "DST: %d; SRC; %d; %s ", dst_rsi, src_rsi, message_str);
+    sprintf (state->event_history_s[0].Event_History_Items[0].text_message, "DST: %d; SRC: %d; %s ", dst_rsi, src_rsi, message_str);
 
     //Message Format
     uint8_t fmt_rk = (message_fmt >> 6) & 3; //response kind
     uint8_t fmt_mn = (message_fmt >> 4) & 3; //message number presence
     uint8_t fmt_mc = (message_fmt >> 2) & 3; //MAC Code Presence
-    uint8_t fmt_sp = (message_fmt >> 7) & 1; //spare bit
-    uint8_t fmt_dd = (message_fmt >> 7) & 1; //done bit
+    uint8_t fmt_sp = (message_fmt >> 1) & 1; //spare bit
+    uint8_t fmt_dd = (message_fmt >> 0) & 1; //done bit
 
     fprintf (stderr, " Response Kind:");
     if (fmt_rk == 0) fprintf (stderr, " None;");
@@ -235,7 +235,7 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
     if (fmt_mc == 3) fprintf (stderr, " DES;");
 
     if (fmt_sp == 1) fprintf (stderr, " SP: %d;", fmt_sp);
-    if (fmt_dd == 1) fprintf (stderr, " Done;");
+    if (fmt_dd == 1) fprintf (stderr, " Done Bit: %d;", fmt_dd);
 
     //continue to message body
     if (fmt_mn == 2) es_offset += 12;
@@ -369,7 +369,7 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
         if (rk_keyset_fmt & 0x20) //present if bit 5 of the keyset format is set to 1
         {
           uint16_t rk_date = (input[es_offset+0] << 8) | input[es_offset+1];
-          fprintf (stderr, " Date: %02d.%02d.%04d; (%04X);", ((rk_date >> 12) & 0xF), ((rk_date >> 8) & 0x1F), ((rk_date >> 0) & 0x7F)+2000, rk_date);
+          fprintf (stderr, " Date: %02d.%02d.%04d; (%04X);", ((rk_date >> 12) & 0xF), ((rk_date >> 7) & 0x1F), ((rk_date >> 0) & 0x7F)+2000, rk_date);
           es_offset += 2;
         }
 
