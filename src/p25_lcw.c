@@ -243,7 +243,8 @@ void p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t LCW_bits[], uint8_t ir
         fprintf (stderr, "  RFSS [%03d] SITE ID [%03d] CHAN1 [%04X] SSC [%02X] CHAN2 [%04X] SSC [%02X]", rfssid, siteid, channel1, sysclass1, channel2, sysclass2);
 
         freq1 = process_channel_to_freq (opts, state, channel1);
-        freq2 = process_channel_to_freq (opts, state, channel2);
+        if (channel1 != channel2)
+          freq2 = process_channel_to_freq (opts, state, channel2);
 
         cc_scc_freq_stash(state, freq1);
         cc_scc_freq_stash(state, freq2);
@@ -421,6 +422,8 @@ void p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t LCW_bits[], uint8_t ir
         uint32_t tgt = (uint32_t)ConvertBitIntoBytes(&LCW_bits[48], 24); //can be individual, or all units (0xFFFFFF)
         fprintf (stderr, " Call Termination; TGT: %d;", tgt);
         memset (state->dmr_pdu_sf[0], 0, sizeof (state->dmr_pdu_sf[0])); //reset storage for any talker alias (or other items)
+        //fixes stale GPS persisting across some calls when noSync never occurs
+        memset(state->dmr_embedded_gps, 0, sizeof(state->dmr_embedded_gps));
         if (opts->p25_trunk == 1 && state->p25_cc_freq != 0 && opts->p25_is_tuned == 1)
         {
 
@@ -525,41 +528,78 @@ void p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t LCW_bits[], uint8_t ir
     //This lc_format doesn't use the MFID field
     else if (lc_format == 0x58)
     {
-      //TODO: Find Samples to Validate this LCW (already have VU working)
-      //double check bit start and number of bits on these
-      uint8_t   iden = (uint8_t)ConvertBitIntoBytes(&LCW_bits[8], 4);
-      uint16_t    bw = (uint32_t)ConvertBitIntoBytes(&LCW_bits[12], 9);
-      uint16_t   off = (uint32_t)ConvertBitIntoBytes(&LCW_bits[21], 9);
-      uint16_t space = (uint32_t)ConvertBitIntoBytes(&LCW_bits[30], 10);
-      uint32_t  base = (uint32_t)ConvertBitIntoBytes(&LCW_bits[40], 32);
-      fprintf (stderr, " Channel Identifier Update LCCIU; Iden: %X; Base: %d; BW: %d; OFF: %d; Spacing: %d;", iden, base*5, bw, off, space);
+      if (state->p25_custom_bandplan == 0)
+      {
+        //TODO: Find Samples to Validate this LCW (already have VU working)
+        //double check bit start and number of bits on these
+        uint8_t   iden = (uint8_t)ConvertBitIntoBytes(&LCW_bits[8], 4);
+        uint16_t    bw = (uint32_t)ConvertBitIntoBytes(&LCW_bits[12], 9);
+        uint16_t   off = (uint32_t)ConvertBitIntoBytes(&LCW_bits[21], 9);
+        uint16_t space = (uint32_t)ConvertBitIntoBytes(&LCW_bits[30], 10);
+        uint32_t  base = (uint32_t)ConvertBitIntoBytes(&LCW_bits[40], 32);
 
-      state->p25_trans_off[iden] = off;
-      state->p25_chan_spac[iden] = space;
-      state->p25_base_freq[iden] = base;
+        state->p25_trans_off[iden] = off;
+        state->p25_chan_spac[iden] = space;
+        state->p25_base_freq[iden] = base;
 
-      //needed?
-      state->p25_chan_type[iden] = 1; //set as old values for now
-			state->p25_chan_tdma[iden] = 0; //set as old values for now
+        int sign = 1;
+        if (off & 10)
+          sign = 1;
+        else sign = -1;
+        off &= 0xFF;
+
+        //TODO: Test this
+        int spacing = state->p25_chan_spac[iden] * 125;
+        int offset = off * spacing * sign; //This one, or
+        // int offset = off * sign * 250000; //This one?
+        state->p25_trans_off[iden] = offset;
+
+        fprintf (stderr, " Identifier Update LCCIU; Iden: %d; Base Frequency: %d Hz; Bandwidth: %d Hz; Spacing: %d Hz; TX Offset: %+d Hz; FDMA", iden, base*5, bw*125, spacing, offset);
+
+        state->p25_chan_type[iden] = 1; //set as old values for now
+        state->p25_chan_tdma[iden] = 0; //set as old values for now
+      }
+      else fprintf (stderr, " Identifier Update LCCIU; (Custom Bandplan Bypass)");
     }
 
     //This lc_format doesn't use the MFID field
     else if (lc_format == 0x59)
     {
-      uint8_t   iden = (uint8_t)ConvertBitIntoBytes(&LCW_bits[8], 4);
-      uint8_t  bw_vu = (uint32_t)ConvertBitIntoBytes(&LCW_bits[12], 4);
-      uint16_t   off = (uint32_t)ConvertBitIntoBytes(&LCW_bits[16], 14);
-      uint16_t space = (uint32_t)ConvertBitIntoBytes(&LCW_bits[30], 10);
-      uint32_t  base = (uint32_t)ConvertBitIntoBytes(&LCW_bits[40], 32);
-      fprintf (stderr, " Channel Identifier Update VU; Iden: %X; Base: %d; BW: %d; OFF: %d; Spacing: %d;", iden, base*5, bw_vu, off, space);
+      if (state->p25_custom_bandplan == 0)
+      {
+        uint8_t   iden = (uint8_t)ConvertBitIntoBytes(&LCW_bits[8], 4);
+        uint8_t  bw_vu = (uint32_t)ConvertBitIntoBytes(&LCW_bits[12], 4);
+        uint16_t   off = (uint32_t)ConvertBitIntoBytes(&LCW_bits[16], 14);
+        uint16_t space = (uint32_t)ConvertBitIntoBytes(&LCW_bits[30], 10);
+        uint32_t  base = (uint32_t)ConvertBitIntoBytes(&LCW_bits[40], 32);
 
-      state->p25_trans_off[iden] = off;
-      state->p25_chan_spac[iden] = space;
-      state->p25_base_freq[iden] = base;
+        state->p25_trans_off[iden] = off;
+        state->p25_chan_spac[iden] = space;
+        state->p25_base_freq[iden] = base;
 
-      //needed?
-      state->p25_chan_type[iden] = 1; //set as old values for now
-			state->p25_chan_tdma[iden] = 0; //set as old values for now
+        int sign = 1;
+        if (off >> 13)
+          sign = 1;
+        else sign = -1;
+        off &= 0x1FFF;
+
+        int spacing = state->p25_chan_spac[iden] * 125;
+        int offset = off * spacing * sign;
+        state->p25_trans_off[iden] = offset;
+
+        int bw = 0;
+        if (bw_vu == 4)
+          bw = 6250;
+        else if (bw_vu == 5)
+          bw = 12500;
+        else bw = 0; //unknown reserved value
+
+        fprintf (stderr, " Identifier Update VU; Iden: %d; Base Frequency: %d Hz; Bandwidth: %d Hz; Spacing: %d Hz; TX Offset: %+d Hz; FDMA", iden, base*5, bw, spacing, offset);
+
+        state->p25_chan_type[iden] = 1; //set as old values for now
+        state->p25_chan_tdma[iden] = 0; //set as old values for now
+      }
+      else fprintf (stderr, " Identifier Update VU; (Custom Bandplan Bypass)");
     }
 
     //This lc_format doesn't use the MFID field
@@ -578,7 +618,8 @@ void p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t LCW_bits[], uint8_t ir
       fprintf (stderr, "  RFSS [%03d] SITE ID [%03d] CHAN1 [%04X] SSC [%02X] CHAN2 [%04X] SSC [%02X]", rfssid, siteid, channel1, sysclass1, channel2, sysclass2);
 
       freq1 = process_channel_to_freq (opts, state, channel1);
-      freq2 = process_channel_to_freq (opts, state, channel2);
+      if (channel1 != channel2)
+        freq2 = process_channel_to_freq (opts, state, channel2);
 
       cc_scc_freq_stash(state, freq1);
       cc_scc_freq_stash(state, freq2);
@@ -728,15 +769,6 @@ void p25_lcw (dsd_opts * opts, dsd_state * state, uint8_t LCW_bits[], uint8_t ir
     {
       fprintf (stderr, " MFIDD8 (Tait) Talker Alias: ");
       tait_iso7_embedded_alias_decode(opts, state, 0, 8, LCW_bits);
-    }
-
-    //observed alongside Tait Talker Alias ID: 10T
-    else if (lc_mfid == 0xD8 && lc_format == 0x01)
-    {
-      uint32_t wacn = (uint32_t)ConvertBitIntoBytes(&LCW_bits[16], 20);
-      uint32_t sys = (uint32_t)ConvertBitIntoBytes(&LCW_bits[36], 12);
-      uint32_t rid = (uint32_t)ConvertBitIntoBytes(&LCW_bits[48], 24);
-      fprintf (stderr, " MFIDD8 (Tait) Subscriber FQ-SUID: %05X.%03X.%d", wacn, sys, rid);
     }
 
     //not a duplicate, this one will print if not MFID 0 or 1

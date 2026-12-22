@@ -25,9 +25,9 @@ uint32_t crc32mbf(uint8_t * buf, int len)
 void processMPDU(dsd_opts * opts, dsd_state * state)
 {
 
-  //p25p2 18v reset counters and buffers
-  state->voice_counter[0] = 0; //reset
-  state->voice_counter[1] = 0; //reset
+  //p25p2 reset audio buffers
+  memset (state->s_l, 0, sizeof(state->s_l));
+  memset (state->s_r, 0, sizeof(state->s_r));
   memset (state->s_l4, 0, sizeof(state->s_l4));
   memset (state->s_r4, 0, sizeof(state->s_r4));
   opts->slot_preference = 2;
@@ -35,6 +35,17 @@ void processMPDU(dsd_opts * opts, dsd_state * state)
   //push current slot to 0, just in case swapping p2 to p1
   //or stale slot value from p2 and then decoding a pdu
   state->currentslot = 0;
+
+  //reset misc call information
+  state->payload_algid = 0;
+  state->payload_keyid = 0;
+
+  state->payload_algidR = 0;
+  state->payload_keyidR = 0;
+
+  state->payload_mi = 0;
+  state->payload_miP = 0;
+  state->payload_miN = 0;
 
   //reset some strings when returning from a call in case they didn't get zipped already
   sprintf (state->call_string[0], "%s", "                     "); //21 spaces
@@ -338,9 +349,9 @@ void processMPDU(dsd_opts * opts, dsd_state * state)
       web_p25_pdu (opts, state, mpdu_byte, mpdu_idx-1, 1, err[0] == 0 && err[1] == 0);
 
     //minus 1 to offset the last rounds mpdu_idx++
-    if (err[1] == 0 && blks != 0)
+    if (err[1] == 0 && blks != 0 && fmt != 0x3)
       p25_decode_pdu_data(opts, state, mpdu_byte, mpdu_idx-1);
-    else if (opts->aggressive_framesync == 0 && blks != 0)
+    else if (opts->aggressive_framesync == 0 && blks != 0 && fmt != 0x3)
       p25_decode_pdu_data(opts, state, mpdu_byte, mpdu_idx-1);
 
     if (opts->payload == 1)
@@ -408,9 +419,9 @@ void processMPDU(dsd_opts * opts, dsd_state * state)
     if (opts->web_enable == 1 && blks != 0 && fmt != 3 && (err[0] == 0 || opts->aggressive_framesync == 0))
       web_p25_pdu (opts, state, mpdu_byte, len, 0, err[0] == 0 && err[1] == 0);
 
-    if (err[1] == 0 && blks != 0)
+    if (err[1] == 0 && blks != 0 && fmt != 0x3)
       p25_decode_pdu_data(opts, state, mpdu_byte, len);
-    else if (opts->aggressive_framesync == 0 && blks != 0)
+    else if (opts->aggressive_framesync == 0 && blks != 0 && fmt != 0x3)
       p25_decode_pdu_data(opts, state, mpdu_byte, len);
 
     if (opts->payload == 1)

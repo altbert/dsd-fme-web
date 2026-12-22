@@ -11,9 +11,9 @@
 void processTSBK(dsd_opts * opts, dsd_state * state)
 {
 
-  //p25p2 18v reset counters and buffers
-  state->voice_counter[0] = 0; //reset
-  state->voice_counter[1] = 0; //reset
+  //p25p2 18v reset audio buffers
+  memset (state->s_l, 0, sizeof(state->s_l));
+  memset (state->s_r, 0, sizeof(state->s_r));
   memset (state->s_l4, 0, sizeof(state->s_l4));
   memset (state->s_r4, 0, sizeof(state->s_r4));
   opts->slot_preference = 2;
@@ -21,6 +21,17 @@ void processTSBK(dsd_opts * opts, dsd_state * state)
   //push current slot to 0, just in case swapping p2 to p1
   //or stale slot value from p2 and then decoding a pdu
   state->currentslot = 0;
+
+  //reset misc call information
+  state->payload_algid = 0;
+  state->payload_keyid = 0;
+
+  state->payload_algidR = 0;
+  state->payload_keyidR = 0;
+
+  state->payload_mi = 0;
+  state->payload_miP = 0;
+  state->payload_miN = 0;
 
   //reset some strings when returning from a call in case they didn't get zipped already
   sprintf (state->call_string[0], "%s", "                     "); //21 spaces
@@ -178,7 +189,7 @@ void processTSBK(dsd_opts * opts, dsd_state * state)
         int ssn = tsbk_byte[2] & 0x1F; //5 bit SSN from GRG_Options
 
         if ( (tga & 0x2) == 2) //WGID or WUID (working group id or working unit id)
-          fprintf (stderr, "  SG: %d; KEY: %04X; WGID: %d; ", sg, key, add);
+          fprintf (stderr, "  SG: %d; KEY: %04X; ALG: %02X; WGID: %d; ", sg, key, (add >> 16), (add & 0xFFFF));
         else fprintf (stderr, "  SG: %d; KEY: %04X; WUID: %d; ", sg, key, add);
 
         if ( (tga & 0x4) == 4) fprintf (stderr, " Simulselect"); //one-way regroup
@@ -190,7 +201,7 @@ void processTSBK(dsd_opts * opts, dsd_state * state)
         //debug
         // fprintf (stderr, " T:%d G:%d A:%d;", (tga >> 2) & 1, (tga >> 1) & 1, tga & 1);
 
-        fprintf (stderr, " SSN: %02d \n", ssn);
+        fprintf (stderr, " SSN: %02d", ssn);
         fprintf (stderr, " %s",KNRM);
       }
       else
@@ -210,7 +221,7 @@ void processTSBK(dsd_opts * opts, dsd_state * state)
         {
           fprintf (stderr, "[%02X]", tsbk_byte[i]);
         }
-        fprintf (stderr, "\n MFID %02X Protected: %d Last Block: %d", MFID, protectbit, lb);
+        // fprintf (stderr, "\n MFID %02X Protected: %d Last Block: %d", MFID, protectbit, lb);
 
         if (ec != 0)
         {
@@ -591,7 +602,7 @@ void processTSBK(dsd_opts * opts, dsd_state * state)
         {
           fprintf (stderr, "[%02X]", tsbk_byte[i]);
         }
-        fprintf (stderr, "\n MFID %02X Protected: %d Last Block: %d", MFID, protectbit, lb);
+        // fprintf (stderr, "\n MFID %02X Protected: %d Last Block: %d", MFID, protectbit, lb);
 
         if (ec != 0)
         {
@@ -657,7 +668,7 @@ void processTSBK(dsd_opts * opts, dsd_state * state)
         {
           fprintf (stderr, "[%02X]", tsbk_byte[i]);
         }
-        fprintf (stderr, "\n MFID %02X Protected: %d Last Block: %d", MFID, protectbit, lb);
+        // fprintf (stderr, "\n MFID %02X Protected: %d Last Block: %d", MFID, protectbit, lb);
 
         if (ec != 0)
         {

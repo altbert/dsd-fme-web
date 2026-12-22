@@ -238,6 +238,8 @@ Advanced Decoder options:
                  (See channel_map.csv for example)
   -G <file>     Import Group List Allow/Block and Label from csv file.
                  (See group.csv for example)
+  -B <file>     Import P25 Bandplan from csv file.
+                 (See p25_bandplan.csv for example)
   -T            Enable Trunking Features (NXDN/P25/EDACS/DMR) with RIGCTL/TCP or RTL Input
   -Y            Enable Scanning Mode with RIGCTL/TCP or RTL Input 
                  Experimental -- Can only scan for sync with enabled decoders, don't mix NXDN and DMR/P25!
@@ -249,9 +251,6 @@ Advanced Decoder options:
                  (NOTE: No Clear Distinction between Cap+ Private Voice Calls and Data Calls -- Both enabled with Data Calls) 
   -I <dec>      Specify TG to Hold During Trunking (DMR, P25, NXDN Type-C Trunking)
   -U <port>     Enable RIGCTL/TCP; Set TCP Port for RIGCTL. (4532 on SDR++)
-  -B <Hertz>    Set RIGCTL Setmod Bandwidth in Hertz (0 - default - OFF)
-                 P25 - 12000; NXDN48 - 7000; NXDN96: 12000; DMR - 7000-12000; EDACS/PV - 12000-24000;
-                 May vary based on system stregnth, etc.
   -t <secs>     Set Trunking or Scan Speed VC/sync loss hangtime in seconds. (default = 1 second)
 
  Trunking Example TCP: dsd-fme -fs -i tcp -U 4532 -T -C dmr_t3_chan.csv -G group.csv -N 2> log.txt

@@ -400,8 +400,6 @@
    }
    state->fourv_counter[0] = 0;
    state->fourv_counter[1] = 0;
-   state->voice_counter[0] = 0;
-   state->voice_counter[1] = 0;
  
    //values displayed in ncurses terminal
    // state->p25_vc_freq[0] = 0;
@@ -649,6 +647,7 @@
    opts->lcn_in_file[0] = 0;
    opts->chan_in_file[0] = 0;
    opts->key_in_file[0] = 0;
+   opts->bandplan_file[0] = 0;
    //end import filenames
    opts->szNumbers[0] = 0;
    opts->symbol_out_f = NULL;
@@ -1044,8 +1043,6 @@
    }
    state->fourv_counter[0] = 0;
    state->fourv_counter[1] = 0;
-   state->voice_counter[0] = 0;
-   state->voice_counter[1] = 0;
  
    state->K = 0;
    state->R = 0;
@@ -1167,6 +1164,7 @@
    state->p2_hardset = 0;
    state->p2_is_lcch = 0;
    state->p25_cc_is_tdma = 2; //init on 2, TSBK NET_STS will set 0, TDMA NET_STS will set 1. //used to determine if we need to change symbol rate when cc hunting
+   state->p25_custom_bandplan = 0;
  
    //experimental symbol file capture read throttle
    state->symbol_throttle = 100; //throttle speed
@@ -1213,8 +1211,8 @@
    //trunking
    memset (state->trunk_lcn_freq, 0, sizeof(state->trunk_lcn_freq));
    memset (state->trunk_chan_map, 0, sizeof(state->trunk_chan_map));
-   //allocate max 24-bit address w/ memory with zero fill (termination) for end of strings, import will only copy 98, leaving the terminator intact
-   state->group_array = calloc(16778000, sizeof(groupinfo));
+   
+   state->group_array = calloc(0xFFFF, sizeof(groupinfo));
    state->group_tally = 0; //is an unsigned int
    state->lcn_freq_count = 0; //number of frequncies imported as an enumerated lcn list
    state->lcn_freq_roll = 0; //needs reset if sync is found?
@@ -1681,6 +1679,8 @@
    printf ("                 (See channel_map.csv for example)\n");
    printf ("  -G <file>     Import Group List Allow/Block and Label from csv file.\n");
    printf ("                 (See group.csv for example)\n");
+   printf ("  -B <file>     Import P25 Bandplan from csv file.\n");
+   printf ("                 (See p25_bandplan.csv for example)\n");
    printf ("  -T            Enable Trunking Features (NXDN/P25/EDACS/DMR) with RIGCTL/TCP or RTL Input\n");
    printf ("  -Y            Enable Scanning Mode with RIGCTL/TCP or RTL Input \n");
    printf ("                 Experimental -- Can only scan for sync with enabled decoders, don't mix NXDN and DMR/P25!\n");
@@ -1692,7 +1692,6 @@
    printf ("                 (NOTE: No Clear Distinction between Cap+ Private Voice Calls and Data Calls -- Both enabled with Data Calls) \n");
    printf ("  -I <dec>      Specify TG to Hold During Trunking (DMR, P25, NXDN Type-C Trunking)\n");
    printf ("  -U <port>     Enable RIGCTL/TCP; Set TCP Port for RIGCTL. (4532 on SDR++)\n");
-   printf ("  -B <Hertz>    Set RIGCTL Setmod Bandwidth in Hertz (0 - default - OFF)\n");
    printf ("                 P25 - 12000; NXDN48 - 7000; NXDN96: 12000; DMR - 7000-12000; EDACS/PV - 12000-24000;\n"); //redo this, or check work, or whatever
    printf ("                 May vary based on system stregnth, etc.\n");
    printf ("  -t <secs>     Set Trunking or Scan Speed VC/sync loss hangtime in seconds. (default = 1 second)\n");
@@ -2355,10 +2354,11 @@
            opts.reverse_mute = 1;
            fprintf (stderr, "Reverse Mute\n");
            break;
- 
-         case 'B': //New letter assignment for RIGCTL SetMod BW, flow down to allow temp numbers
-           sscanf (optarg, "%d", &opts.setmod_bw);
-           if (opts.setmod_bw > 25000) opts.setmod_bw = 25000; //not too high
+
+         case 'B': //new letter assignment for bandplan import
+           strncpy(opts.bandplan_file, optarg, 1023);
+           opts.bandplan_file[1023] = '\0';
+           csv_bandplan_import(&opts, &state);
            break;
  
          case 's':
@@ -3412,12 +3412,14 @@
  
      if((strncmp(opts.audio_in_dev, "rtl", 3) == 0)) //rtl dongle input
      {
+
        uint8_t rtl_ok = 0;
+       #ifdef USE_RTLSDR
+
        //use to list out all detected RTL dongles
        char vendor[256], product[256], serial[256], userdev[256];
        int device_count = 0;
  
-       #ifdef USE_RTLSDR
        fprintf (stderr, "RTL Input: ");
        char * curr;
  
@@ -3549,7 +3551,6 @@
          sprintf (opts.audio_in_dev, "%s", "pulse");
          opts.audio_in_type = 0;
        }
-       UNUSED(vendor); UNUSED(product); UNUSED(serial); UNUSED(userdev); UNUSED(device_count);
        #endif
      }
  

@@ -456,6 +456,7 @@ typedef struct
   char lcn_in_file[1024];
   char chan_in_file[1024];
   char key_in_file[1024];
+  char bandplan_file[1024];
   //end import filenames
 
   //reverse mute
@@ -826,7 +827,6 @@ typedef struct
   int p2_vch_chan_num; //vch channel number (0 or 1, not the 0-11 TS)
   int ess_b[2][96]; //external storage for ESS_B fragments
   int fourv_counter[2]; //external reference counter for ESS_B fragment collection
-  int voice_counter[2]; //external reference counter for 18V x 2 P25p2 Superframe
   int p2_is_lcch; //flag to tell us when a frame is lcch and not sacch
 
   //iden freq storage for frequency calculations
@@ -841,7 +841,7 @@ typedef struct
   long int p25_cc_freq;     //cc freq from net_stat
   long int p25_vc_freq[2]; //vc freq from voice grant updates, etc
   int p25_cc_is_tdma; //flag to tell us that the P25 control channel is TDMA so we can change symbol rate when required
-
+  uint8_t p25_custom_bandplan;
 
   //experimental symbol file capture read throttle
   int symbol_throttle; //throttle speed
@@ -1170,18 +1170,16 @@ void playSynthesizedVoiceR (dsd_opts * opts, dsd_state * state);  //short mono o
 //new float stuff
 void playSynthesizedVoiceFS (dsd_opts * opts, dsd_state * state);  //float stereo mix
 void playSynthesizedVoiceFS3 (dsd_opts * opts, dsd_state * state); //float stereo mix 3v2 DMR
-void playSynthesizedVoiceFS4 (dsd_opts * opts, dsd_state * state); //float stereo mix 4v2 P25p2
 void playSynthesizedVoiceFM (dsd_opts * opts, dsd_state * state);  //float mono
 void agf (dsd_opts * opts, dsd_state * state, float samp[160], int slot); //float gain control
 void agsm (dsd_opts * opts, dsd_state * state, short * input, int len); //short gain control for analog things
 void analog_gain (dsd_opts * opts, dsd_state * state, short * input, int len); //manual gain handling for analong things
 //new short stuff
-void playSynthesizedVoiceMS (dsd_opts * opts, dsd_state * state);    //short mono mix
-void playSynthesizedVoiceMSR (dsd_opts * opts, dsd_state * state);   //short mono mix R (needed for OSS 48k input/output)
+void playSynthesizedVoiceMS (dsd_opts * opts, dsd_state * state);   //short mono mix
+void playSynthesizedVoiceMSR (dsd_opts * opts, dsd_state * state);  //short mono mix R (needed for OSS 48k input/output)
 void playSynthesizedVoiceSS (dsd_opts * opts, dsd_state * state);   //short stereo mix
+void playSynthesizedVoiceSS2 (dsd_opts * opts, dsd_state * state);  //short stereo mix 2v2 P25p2
 void playSynthesizedVoiceSS3 (dsd_opts * opts, dsd_state * state);  //short stereo mix 3v2 DMR
-void playSynthesizedVoiceSS4 (dsd_opts * opts, dsd_state * state);  //short stereo mix 4v2 P25p2
-void playSynthesizedVoiceSS18 (dsd_opts * opts, dsd_state * state); //short stereo mix 18V Superframe
 void upsampleS (short invalue, short prev, short outbuf[6]); //upsample 8k to 48k short
 //
 void openAudioOutDevice (dsd_opts * opts, int speed);
@@ -1483,6 +1481,7 @@ void p25_decode_extended_address(dsd_opts * opts, dsd_state * state, uint8_t * i
 void p25_decode_pdu_trunking(dsd_opts * opts, dsd_state * state, uint8_t * mpdu_byte);
 void p25_decode_pdu_header(dsd_opts * opts, dsd_state * state, uint8_t * input);
 void p25_decode_pdu_data(dsd_opts * opts, dsd_state * state, uint8_t * input, int len);
+void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int len);
 void p25_decode_rsp(uint8_t C, uint8_t T, uint8_t S, char * rsp_string);
 void p25_decode_sap(uint8_t SAP, char * sap_string);
 
@@ -1629,8 +1628,7 @@ int UDPBind (char *hostname, int portno);
 
 //EDACS
 void edacs(dsd_opts * opts, dsd_state * state);
-unsigned long long int edacs_bch (unsigned long long int message);
-void eot_cc(dsd_opts * opts, dsd_state * state); //end of TX return to CC
+void eot_cc(dsd_opts * opts, dsd_state * state);
 
 //Generic Tuning Functions
 void return_to_cc (dsd_opts * opts, dsd_state * state);
@@ -1663,6 +1661,7 @@ int csvLCNImport(dsd_opts * opts, dsd_state * state);
 int csvChanImport(dsd_opts * opts, dsd_state * state);
 int csvKeyImportDec(dsd_opts * opts, dsd_state * state);
 int csvKeyImportHex(dsd_opts * opts, dsd_state * state);
+int csv_bandplan_import(dsd_opts * opts, dsd_state * state);
 
 //UDP Socket Connect and UDP Socket Blaster (audio output)
 int udp_socket_connect(dsd_opts * opts, dsd_state * state);
@@ -1688,6 +1687,7 @@ void aes_cbc_bytewise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * in, 
 void aes_cfb_bytewise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * in, uint8_t * out, int type, int nblocks, int de);
 void aes_ctr_bytewise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * payload, int type);
 void aes_ctr_bitwise_payload_crypt (uint8_t * iv, uint8_t * key, uint8_t * payload, int type);
+uint8_t aes_key_unwrap_setup (dsd_state * state, uint16_t key_id, uint8_t * payload, uint8_t * output_bytes);
 
 //Tytera / Retevis / Anytone / Kenwood / Vertex / Baofeng / Misc DMR Encryption Modes
 void tyt16_ambe2_codeword_keystream(dsd_state * state, char ambe_fr[4][24], int fnum);
