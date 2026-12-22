@@ -2005,6 +2005,8 @@ static void set_key (dsd_opts * opts, dsd_state * state, int client, jv * cmd)
     state->baofeng_ap = state->csi_ee = state->ken_sc = state->any_bp = 0;
     state->straight_ks = state->straight_mod = state->straight_discard = 0;
     state->forced_alg_id = 0; state->keyloader = 0;
+    //the key lists' too: packet data takes keys from there by key id with the key loader off
+    memset (state->rkey_array, 0, sizeof(state->rkey_array));
     hota_reset (state);
     opts->dmr_mute_encL = 1; opts->dmr_mute_encR = 1;
     cmd_result (client, "key", 1, "All keys cleared.");
