@@ -957,7 +957,7 @@ ncursesPrinter (dsd_opts * opts, dsd_state * state)
       }
 
       //load talker aliases here (Moto, Tait, Harris)
-      for (int16_t i = 0; i < state->group_tally; i++)
+      for (int i = 0; i < state->group_tally; i++)
       {
         if (state->group_array[i].groupNumber == state->lastsrc) //or state->lastsrc
         {
@@ -991,7 +991,7 @@ ncursesPrinter (dsd_opts * opts, dsd_state * state)
       }
 
       //load talker aliases here (Moto, Tait, Harris)
-      for (int16_t i = 0; i < state->group_tally; i++)
+      for (int i = 0; i < state->group_tally; i++)
       {
         if (state->group_array[i].groupNumber == state->lastsrc)
         {
@@ -1001,7 +1001,7 @@ ncursesPrinter (dsd_opts * opts, dsd_state * state)
       }
 
       //load talker aliases here (Moto, Tait, Harris)
-      for (int16_t i = 0; i < state->group_tally; i++)
+      for (int i = 0; i < state->group_tally; i++)
       {
         if (state->group_array[i].groupNumber == state->lastsrcR)
         {

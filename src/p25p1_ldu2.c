@@ -618,7 +618,7 @@ processLDU2 (dsd_opts * opts, dsd_state * state)
       }
 
       //if not already in there, so save it there now
-      if (wr == 0)
+      if (wr == 0 && state->group_tally < GROUP_MAX)
       {
         state->group_array[state->group_tally].groupNumber = tsrc;
         if (state->payload_algid != 0x80 && opts->trunk_tune_enc_calls == 0 && state->R == 0)
@@ -630,13 +630,9 @@ processLDU2 (dsd_opts * opts, dsd_state * state)
       }
 
       //if its in there, but doesn't match (bad/partial decode)
-      else if (strcmp(str, state->group_array[z].groupName) != 0)
+      else if (wr == 1 && strcmp(str, state->group_array[z].groupName) != 0)
       {
         state->group_array[z].groupNumber = tsrc;
-        if (state->payload_algid != 0x80 && opts->trunk_tune_enc_calls == 0 && state->R == 0)
-          sprintf (state->group_array[state->group_tally].groupMode, "%s", "DE");
-        else
-         sprintf (state->group_array[state->group_tally].groupMode, "%s", "D");
         sprintf (state->group_array[z].groupName, "%s", str);
       }
 
@@ -699,7 +695,7 @@ processLDU2 (dsd_opts * opts, dsd_state * state)
       }
 
       //if not already in there, so save it there now
-      if (enc_wr == 0)
+      if (enc_wr == 0 && state->group_tally < GROUP_MAX)
       {
         state->group_array[state->group_tally].groupNumber = ttg;
         sprintf (state->group_array[state->group_tally].groupMode, "%s", "DE");

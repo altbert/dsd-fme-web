@@ -711,7 +711,7 @@ void process_ESS (dsd_opts * opts, dsd_state * state)
 				}
 
 				//if not already in there, so save it there now
-				if (enc_wr == 0)
+				if (enc_wr == 0 && state->group_tally < GROUP_MAX)
 				{
 					state->group_array[state->group_tally].groupNumber = ttg;
 					sprintf (state->group_array[state->group_tally].groupMode, "%s", "DE");

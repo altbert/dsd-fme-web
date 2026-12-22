@@ -1651,7 +1651,7 @@ void NXDN_decode_VCALL(dsd_opts * opts, dsd_state * state, uint8_t * Message)
     uint16_t t = 0; char gm[3]; char gn[100];
 
     //check to see if this group already exists, or has already been locked out, or is allowed
-    for (i = 0; i <= state->group_tally; i++)
+    for (i = 0; i < state->group_tally; i++)
     {
       t = (uint16_t)state->group_array[i].groupNumber;
       if (DestinationID == t && t != 0)
@@ -1667,12 +1667,15 @@ void NXDN_decode_VCALL(dsd_opts * opts, dsd_state * state, uint8_t * Message)
     //if group doesn't exist, or isn't locked out, then do so now.
     if (lo == 0)
     {
-      state->group_array[state->group_tally].groupNumber = DestinationID;
-      sprintf (state->group_array[state->group_tally].groupMode, "%s", "DE");
-      sprintf (state->group_array[state->group_tally].groupName, "%s", "ENC LO");
       sprintf (gm, "%s", "DE");
       sprintf (gn, "%s", "ENC LO");
-      state->group_tally++;
+      if (state->group_tally < GROUP_MAX)
+      {
+        state->group_array[state->group_tally].groupNumber = DestinationID;
+        sprintf (state->group_array[state->group_tally].groupMode, "%s", "DE");
+        sprintf (state->group_array[state->group_tally].groupName, "%s", "ENC LO");
+        state->group_tally++;
+      }
     }
 
     //run a watchdog here so we can update this with the crypto variables and ENC LO

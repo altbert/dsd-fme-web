@@ -675,7 +675,7 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
         uint32_t t = 0; char gm[3]; char gn[100];
 
         //check to see if this group already exists, or has already been locked out, or is allowed
-        for (i = 0; i <= state->group_tally; i++)
+        for (i = 0; i < state->group_tally; i++)
         {
           t = (uint32_t)state->group_array[i].groupNumber;
           if (target == t && t != 0)
@@ -691,12 +691,15 @@ void dmr_flco (dsd_opts * opts, dsd_state * state, uint8_t lc_bits[], uint32_t C
         //if group doesn't exist, or isn't locked out, then do so now.
         if (lo == 0)
         { //changing from DE to B to fit the rest of the lockout logic ("Buzzer Fix")
-          state->group_array[state->group_tally].groupNumber = target;
-          sprintf (state->group_array[state->group_tally].groupMode, "%s", "B");
-          sprintf (state->group_array[state->group_tally].groupName, "%s", "ENC LO");
           sprintf (gm, "%s", "B");
           sprintf (gn, "%s", "ENC LO");
-          state->group_tally++;
+          if (state->group_tally < GROUP_MAX)
+          {
+            state->group_array[state->group_tally].groupNumber = target;
+            sprintf (state->group_array[state->group_tally].groupMode, "%s", "B");
+            sprintf (state->group_array[state->group_tally].groupName, "%s", "ENC LO");
+            state->group_tally++;
+          }
         }
 
         //run a watchdog here so we can update this with the crypto variables and ENC LO

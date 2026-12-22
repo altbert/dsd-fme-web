@@ -418,10 +418,13 @@ uint8_t ncurses_input_handler(dsd_opts * opts, dsd_state * state, int c)
   //makes buzzing sound when locked out in new audio config and short, probably something to do with processaudio running or not running
   if (state->lasttg != 0 && opts->frame_provoice != 1 && c == 33) //SHIFT+'1' key (exclamation point), lockout slot 1 or conventional tg from tuning/playback during session
   {
-    state->group_array[state->group_tally].groupNumber = state->lasttg;
-    sprintf (state->group_array[state->group_tally].groupMode, "%s", "B");
-    sprintf (state->group_array[state->group_tally].groupName, "%s", "LOCKOUT");
-    state->group_tally++;
+    if (state->group_tally < GROUP_MAX)
+    {
+      state->group_array[state->group_tally].groupNumber = state->lasttg;
+      sprintf (state->group_array[state->group_tally].groupMode, "%s", "B");
+      sprintf (state->group_array[state->group_tally].groupName, "%s", "LOCKOUT");
+      state->group_tally++;
+    }
 
     sprintf (state->event_history_s[0].Event_History_Items[0].internal_str, "Target: %d has been locked out; User Lock Out.", state->lasttg);
     watchdog_event_current(opts, state, 0);
@@ -498,10 +501,13 @@ uint8_t ncurses_input_handler(dsd_opts * opts, dsd_state * state, int c)
 
   if (state->lasttgR != 0 && opts->frame_provoice != 1 && c == 64) //SHIFT+'2' key (@ at sign), lockout slot 2 tdma tgR from tuning/playback during session
   {
-    state->group_array[state->group_tally].groupNumber = state->lasttgR;
-    sprintf (state->group_array[state->group_tally].groupMode, "%s", "B");
-    sprintf (state->group_array[state->group_tally].groupName, "%s", "LOCKOUT");
-    state->group_tally++;
+    if (state->group_tally < GROUP_MAX)
+    {
+      state->group_array[state->group_tally].groupNumber = state->lasttgR;
+      sprintf (state->group_array[state->group_tally].groupMode, "%s", "B");
+      sprintf (state->group_array[state->group_tally].groupName, "%s", "LOCKOUT");
+      state->group_tally++;
+    }
 
     sprintf (state->event_history_s[1].Event_History_Items[0].internal_str, "Target: %d has been locked out; User Lock Out.", state->lasttgR);
     watchdog_event_current(opts, state, 1);
