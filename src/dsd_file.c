@@ -1186,6 +1186,7 @@ uint16_t imbe71_str_to_decode(dsd_opts * opts, dsd_state * state, char * imbe_st
 {
   char imbe_fr[7][24]; memset (imbe_fr, 0, sizeof(imbe_fr));
   uint8_t pv_bytes[21]; memset(pv_bytes, 0, sizeof(pv_bytes));
+  if (strlen(imbe_str) > 42) imbe_str[42] = 0; //a damaged file can have more
   parse_raw_user_string(imbe_str, pv_bytes);
   uint8_t pv_bits[21*8]; memset(pv_bits, 0, sizeof(pv_bits));
   unpack_byte_array_into_bit_array(pv_bytes, pv_bits, 21);
@@ -1965,6 +1966,12 @@ void read_sdrtrunk_json_format (dsd_opts * opts, dsd_state * state)
 
       //debug this str_buffer len
       // fprintf (stderr, " IV STR LEN: %d;", iv_len);
+
+      if (iv_len > 18) //a damaged file can have more than fits in iv_str, or the kiv and aes_iv below
+      {
+        str_buffer[18] = 0;
+        iv_len = 18;
+      }
 
       if (iv_len == 18) //P25 MI has an extra zero byte (two zeroes) appended to MI, remove those
         iv_len = 16;
