@@ -561,8 +561,8 @@ void processProVoice (dsd_opts * opts, dsd_state * state)
           playSynthesizedVoiceFM(opts, state);
         }
 
-        //wav file
-        if (opts->wav_out_f != NULL)
+        //per call wav file (playSynthesizedVoiceMS writes the static one)
+        if (opts->wav_out_f != NULL && opts->static_wav_file == 0)
           writeSynthesizedVoice (opts, state);
 
         //mbe file
