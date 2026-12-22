@@ -341,6 +341,9 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
       for (int n = 0; n < end; n++)
       {
 
+        //the counts and lengths are the sender's, stop where the message does
+        if (es_offset + 5 > len) break;
+
         uint8_t rk_keyset_fmt = input[es_offset+0];
         uint8_t rk_keyset_id  = input[es_offset+1];
         uint16_t rk_alg_id2   = input[es_offset+2];
@@ -383,6 +386,8 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
           es_offset += keyset_name_len;
         }
 
+        if (es_offset + 2 > len) break;
+
         //Decode len and number of keys
         uint8_t rs_key_len = input[es_offset+0];
         uint8_t rs_num_keys = input[es_offset+1];
@@ -396,6 +401,8 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
         //run loop for each key in this keyset
         for (uint8_t k = 0; k < rs_num_keys; k++)
         {
+          if (es_offset + 5 > len) break;
+
           //this information is the start of the key loop
           uint8_t rs_key_form = input[es_offset+0];
           uint16_t rs_sto_locn = (input[es_offset+1] << 8) | input[es_offset+2];
@@ -425,14 +432,20 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
             es_offset += key_name_len;
           }
 
-          //unwrap key starting at this offset value
-          unwrap_success = aes_key_unwrap_setup(state, rk_key_id, input+es_offset, unwrap);
+          //unwrap key starting at this offset value (always reads 40 octets)
+          unwrap_success = 0;
+          if (es_offset + 40 <= len)
+            unwrap_success = aes_key_unwrap_setup(state, rk_key_id, input+es_offset, unwrap);
 
           char rekey_str[25]; memset(rekey_str, 0, sizeof(rekey_str));
           if (unwrap_success)
             sprintf (rekey_str, "KID: %04X; Success! ", rs_this_kid);
           else sprintf (rekey_str, "KID: %04X; Fail! ", rs_this_kid);
-          strcat (state->event_history_s[0].Event_History_Items[0].text_message, rekey_str);
+
+          //a long list of short keys doesn't fit in the text message, leave the rest of it out
+          char * text_message = state->event_history_s[0].Event_History_Items[0].text_message;
+          if (strlen(text_message) + strlen(rekey_str) < sizeof(state->event_history_s[0].Event_History_Items[0].text_message))
+            strcat (text_message, rekey_str);
 
           //TODO: extract unwrapped key if successful, and append to rkey_array and also possibly to key.csv file
           k1 = 0; k2 = 0; k3 = 0; k4 = 0;
@@ -549,6 +562,9 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
       //run loop for each key in this keyset
       for (uint8_t k = 0; k < rs_num_keys; k++)
       {
+        //the counts and lengths are the sender's, stop where the message does
+        if (es_offset + 5 > len) break;
+
         //this information is the start of the key loop
         uint8_t rs_key_form = input[es_offset+0];
         uint16_t rs_sto_locn = (input[es_offset+1] << 8) | input[es_offset+2];
@@ -577,8 +593,10 @@ void p25_decode_otar(dsd_opts * opts, dsd_state * state, uint8_t * input, int le
           es_offset += key_name_len;
         }
 
-        //unwrap key starting at this offset value
-        unwrap_success = aes_key_unwrap_setup(state, rk_key_id, input+es_offset, unwrap);
+        //unwrap key starting at this offset value (always reads 40 octets)
+        unwrap_success = 0;
+        if (es_offset + 40 <= len)
+          unwrap_success = aes_key_unwrap_setup(state, rk_key_id, input+es_offset, unwrap);
 
         //TODO: extract unwrapped key if successful, and append to rkey_array and also possibly to key.csv file
         k1 = 0; k2 = 0; k3 = 0; k4 = 0;
