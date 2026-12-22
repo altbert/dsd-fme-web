@@ -729,7 +729,7 @@ uint8_t p25_decrypt_pdu(dsd_opts * opts, dsd_state * state, uint8_t * input, uin
 
     if (akl == 1)
     {
-      int nblocks = (len / 16) + 1;
+      int nblocks = (len / 16) + 2; //the discarded block, and a partial one at the end
       if (alg_id == 0x84) //AES256
         aes_ofb_keystream_output (aes_iv, aes_key, ks_bytes, 2, nblocks);
       else aes_ofb_keystream_output (aes_iv, aes_key, ks_bytes, 0, nblocks);
@@ -754,7 +754,7 @@ uint8_t p25_decrypt_pdu(dsd_opts * opts, dsd_state * state, uint8_t * input, uin
   if (alg_id == 0x81) //DES56
   {
 
-    int nblocks = (len / 8) + 1;
+    int nblocks = (len / 8) + 2; //the discarded block, and a partial one at the end
     unsigned long long int des_key = 0;
 
     des_key = state->rkey_array[key_id];
