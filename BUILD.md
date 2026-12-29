@@ -153,6 +153,7 @@ Upstream's feature switches, as `-D<name>=ON` or `OFF`:
 | `DCR` | OFF | Japanese DCR, an NXDN variant; off since upstream 1a15533, as DCR shares a LICH code with NXDN conventional (see [Updating](#updating)) |
 | `NOS` | OFF | the old NXDN sync, both polarities at once |
 | `SID` | OFF | P25 Phase 1 LSD / Soft ID, experimental |
+| `NXDN96_EFR` | OFF | clear NXDN96 Full Rate voice, experimental |
 
 CMake keeps these in the build directory's cache: an option stays as set until you set it again,
 or until you start over with a new build directory.
