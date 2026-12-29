@@ -1354,7 +1354,7 @@ function renderSystem(m){
       ['Other frequencies',(r.af||[]).length ? r.af.map(fmtMHz).join(', ')+' MHz' : undefined]])+'</div>';
   }
   if (m.dmr){ const d=m.dmr;
-    h+='<div><h4>DMR '+(d.ms?'direct mode':'repeater')+'</h4>'+kv([['Color code',d.cc],['System code',d.syscode],['Vendor',[d.brand,d.sub].filter(x=>x).join(' ')],['Site',d.site],['Rest channel',d.rest],
+    h+='<div><h4>DMR '+(d.ms?'direct mode':'repeater')+'</h4>'+kv([['Color code',d.cc],['Timeslot',d.ts],['System code',d.syscode],['Vendor',[d.brand,d.sub].filter(x=>x).join(' ')],['Site',d.site],['Rest channel',d.rest],
       ['Access',d.ras?'Restricted (RAS)':undefined,'cipher'],
       ['Signalling',d.ota==='key'?'Hytera OTA encrypted, decrypted with the key':d.ota==='check'?'Treated as Hytera OTA encrypted (0:0, no key)':undefined,'cipher']])+'</div>'; }
   if (m.p25){ const p=m.p25;

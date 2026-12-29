@@ -3121,6 +3121,7 @@ static char * build_system (dsd_opts * opts, dsd_state * state)
     if (t[0]) jb_str (&b, "site", t);
     if (state->dmr_rest_channel > 0) jb_int (&b, "rest", state->dmr_rest_channel);
     jb_bool (&b, "ms", A.dmr_ms);
+    if (A.dmr_ms && state->dmr_dm_ts) jb_int (&b, "ts", state->dmr_dm_ts); //from the sync pattern; simplex has none
     //MOTOTRBO Restricted Access to System: set after a key-verified RAS burst or two RAS bursts
     jb_bool (&b, "ras", state->dmr_is_ras == 1);
     //Hytera OTA signalling encryption: decrypted with the -H O: key, or (0:0, no key) treated as encrypted

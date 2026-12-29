@@ -230,7 +230,7 @@ dPMR, YSF, D-STAR, M17, ProVoice, EDACS, analog FM, broadcast FM), modulation, s
 slot on/off, digital/analog gain and the audio filters. Live call info is shown
 per slot (TG/SRC, group/private, burst type, errors, ENC alg/key, talker alias,
 GPS), plus site/system context (P25 WACN/SYS/NAC/RFSS/SITE, DMR colour code and
-branding, NXDN RAN/cipher) and the event history. The talker alias shows on
+branding, the timeslot in DMR direct mode when the radios use one, NXDN RAN/cipher) and the event history. The talker alias shows on
 the slot's *Alias* line while the talker is on air: DMR's (Tait's too),
 NXDN's, and the P25 aliases of Motorola and L3Harris radios, which the
 calls in the activity log and the radios list also get.
