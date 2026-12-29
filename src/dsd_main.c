@@ -441,6 +441,9 @@
  
    //forcing key application will re-enable this at the time of voice tx
    state->nxdn_cipher_type = 0;
+#ifdef NXDN96_EFR
+   nxdn_efr_reset(state);
+#endif
  
    //dmr overaching manufacturer in use for a particular system or radio
    // state->dmr_mfid = -1;
@@ -1020,6 +1023,9 @@
    state->nxdn_last_rid = 0;
    state->nxdn_last_tg = 0;
    state->nxdn_cipher_type = 0;
+#ifdef NXDN96_EFR
+   nxdn_efr_reset(state);
+#endif
    state->nxdn_key = 0;
    sprintf (state->nxdn_call_type, "%s", "");
    state->payload_miN = 0;
@@ -1393,6 +1399,7 @@
    #endif
  
    state->dmr_color_code = 16;
+   state->dmr_dm_ts = 0;
    state->dmr_t3_syscode = 0;
  
    //TODO: Test this in different environments before pushing it out

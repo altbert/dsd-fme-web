@@ -564,6 +564,7 @@ void dmrMSBootstrap (dsd_opts * opts, dsd_state * state)
   if (state->dmr_color_code != 16)
     fprintf (stderr, "| Color Code=%02d ", state->dmr_color_code);
   else fprintf (stderr, "| Color Code=XX ");
+  if (state->dmr_dm_ts) fprintf (stderr, "| DM TS%d ", state->dmr_dm_ts);
   fprintf (stderr, "| VC* ");
   fprintf (stderr, "\n");
 
@@ -687,6 +688,7 @@ void dmrMSData (dsd_opts * opts, dsd_state * state)
   if (state->dmr_color_code != 16)
     fprintf (stderr, "| Color Code=%02d ", state->dmr_color_code);
   else fprintf (stderr, "| Color Code=XX ");
+  if (state->dmr_dm_ts) fprintf (stderr, "| DM TS%d ", state->dmr_dm_ts);
 
   sprintf(state->slot1light, "%s", "");
   sprintf(state->slot2light, "%s", "");
